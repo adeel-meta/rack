@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-surface: #f8f9ff;
+  --ink-navy: #0b1c30;
+  --ink-slate: #434655;
+  --brand-cobalt: #004ac6;
+  --accent-mint: #4edea3;
+  --accent-teal: #006a63;
+  --danger-crimson: #ba1a1a;
+  --danger-coral: #ffb4ab;
+}
+
+body {
+  background-color: #f8f9ff;
+  color: #0b1c30;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  margin: 0;
+  padding: 0;
+}

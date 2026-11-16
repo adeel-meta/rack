@@ -1,0 +1,63 @@
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: allrack-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: allrack
+      POSTGRES_PASSWORD: allrack_mvp_password
+      POSTGRES_DB: allrack_mvp
+    ports:
+      - "5432:5432"
+    volumes:
+      - allrack_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U allrack -d allrack_mvp"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: allrack-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg2://allrack:allrack_mvp_password@postgres:5432/allrack_mvp
+      YOLO_MODEL_PATH: /models/ALL_Rack_YOLOv8s_baselineB.pt
+      PERSON_MODEL_PATH: /app/models/yolov8n.pt
+      DEFAULT_GRACE_PERIOD_SEC: "180"
+      DEFAULT_DISPLACEMENT_WINDOW_SEC: "300"
+      FACE_ENROLLMENT_ENABLED: ${FACE_ENROLLMENT_ENABLED:-false}
+      FACE_ENROLLMENT_ADMIN_KEY: ${FACE_ENROLLMENT_ADMIN_KEY:-}
+      FACE_AUTO_SCORE_ENABLED: ${FACE_AUTO_SCORE_ENABLED:-false}
+      FACE_MIN_COSINE: ${FACE_MIN_COSINE:-0.40}
+      FACE_MIN_MARGIN: ${FACE_MIN_MARGIN:-0.08}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ALL_Rack_YOLOv8s_baselineB.pt:/models/ALL_Rack_YOLOv8s_baselineB.pt:ro
+      - ./backend/models:/app/models:ro
+      - /home/waisf/Downloads/weights.pt:/models/dumbbell_cctv_weights.pt:ro
+      - ./backend/media:/app/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: allrack-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  allrack_pgdata:

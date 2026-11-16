@@ -1,0 +1,10 @@
+backend/models/*.pt
+ALL_Rack_YOLOv8s_baselineB.pt
+models/
+backend/media/
+media/
+qa/media/
+node_modules/
+frontend/node_modules/
+.next/
+frontend/.next/

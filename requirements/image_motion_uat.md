@@ -1,0 +1,13 @@
+# Walking-box image motion repair
+
+2026-11-06. Source: uploaded copy of `/home/waisf/Downloads/persons.mp4`, 1280x720, 25 FPS, 341 frames, 13.64 s. Previous output: `annotated_cam_01_C716EE7A.mp4`.
+
+The video path now advances person boxes with sparse Lucas–Kanade optical flow on every source frame at up to 960 pixels wide. Body-interior corners are checked with forward/backward consistency, support count, median displacement, and a per-box motion bound. Detector samples reseed the image tracker. When image support fails, the box is hidden and its identity retained briefly for reassociation; the video path no longer moves that person box by unconstrained constant velocity. The metadata-only tracker API retains its existing prediction behavior.
+
+Association now bounds zero-overlap moves by person-box dimensions, preventing small people from borrowing an ID across a large fraction of the frame. Appearance includes brightness histograms alongside hue/saturation so grayscale clothing has some discrimination. It still does not establish permanent identity. Explicit empty ignore-zone lists now disable the default mask as intended; this does not automatically disable gym masks for arbitrary CAM_01 uploads.
+
+The complete source was rerendered with 14 detector samples and all 341 output frames. Output: `backend/media/clips/persons_motion_fixed.mp4`; per-frame trace: `backend/media/analysis/persons_motion_fixed.json`. Processing took 14.68 wall seconds including rendering and encoding, approximately 23.2 FPS on this check. Optical flow adds CPU work; the existing preview buffer can adapt to slower processing.
+
+At 0.96 s, Person 1's box-center distance from the next detector observation at 1.00 s decreased from 64.0 to 5.3 output pixels. This is a motion-alignment proxy across a 40 ms gap, not independent ground-truth accuracy. The previous ID-16 jump from the stationary group at 3 s to a different far-left person at 4 s no longer occurred: ID 16 stayed in the group's region through 0–6 s. Contact sheets were visually compared. Crowded occlusions, uniform/low-texture clothing, and partial detections at the configured crop boundary remain limitations; hiding an unsupported box is preferable to painting a floating guess.
+
+Regression tests cover movement before the first velocity estimate, stopping and reversing between detections, complete texture loss, and the exact distant-ID stealing geometry found in this clip. Existing gym detection, calibration, preview, and identity tests remain in the full suite. The diagnostic command now uses the same frame-motion path as the video pipeline.
