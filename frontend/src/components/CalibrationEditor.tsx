@@ -36,7 +36,7 @@ export default function CalibrationEditor({ cameraId, stationId, sourceVideo, on
     Promise.all([
       apiFetch<Station[]>("/api/stations"),
       apiFetch<Frame>(`/api/cv/calibration-frame/${cameraId}${sourceVideo ? `?filename=${encodeURIComponent(sourceVideo)}` : ""}`),
-      apiFetch<{valid: boolean; errors: string[]}>(`/api/cv/calibration-status/${cameraId}${sourceVideo ? `?filename=${encodeURIComponent(sourceVideo)}` : ""}`),
+      apiFetch<{valid: boolean; errors: string[]}>(`/api/cv/calibration-status/${cameraId}?station_id=${encodeURIComponent(stationId)}${sourceVideo ? `&filename=${encodeURIComponent(sourceVideo)}` : ""}`),
     ]).then(([stations, nextFrame, status]) => {
       if (cancelled) return;
       const current = stations.find((s) => s.id === stationId)?.polygon_zones || {};

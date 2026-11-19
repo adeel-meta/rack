@@ -26,10 +26,14 @@ class StateTransitionResult:
 
 
 def people_too_close_to_distinguish(people: List[TrackedObject], point) -> bool:
-    if len(people) < 2:
+    if not people:
         return False
-    distances = sorted(euclidean_distance(person.center, point) for person in people)
-    return distances[1] - distances[0] < 0.08
+    ranked = sorted(people, key=lambda person: euclidean_distance(person.center, point))
+    if ranked[0].partial_observation:
+        return True
+    return len(ranked) >= 2 and (
+        euclidean_distance(ranked[1].center, point) - euclidean_distance(ranked[0].center, point) < 0.08
+    )
 
 
 class StationStateMachine:
@@ -101,7 +105,8 @@ class StationStateMachine:
                             nearest = min(people, key=lambda p: euclidean_distance(p.center, weight.center))
                             self.creator_track = nearest
                             self.creator_ambiguous = people_too_close_to_distinguish(people, weight.center)
-                            self.last_interactor_track = nearest
+                            if not nearest.partial_observation:
+                                self.last_interactor_track = nearest
             else:
                 self.away_streaks[tid] = 0
 
@@ -234,7 +239,8 @@ class StationStateMachine:
                 person_walked_away = False
 
         if closest_person and person_in_active_zone:
-            self.last_interactor_track = closest_person
+            if not closest_person.partial_observation:
+                self.last_interactor_track = closest_person
             if self.creator_track is None:
                 self.creator_track = closest_person
                 self.creator_ambiguous = people_too_close_to_distinguish(person_tracks, displaced_center)

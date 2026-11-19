@@ -17,7 +17,7 @@ from app.db.database import Base
 from app.db.models import FaceTemplate, Member
 from app.schemas import MemberOut
 from app.schemas import MemberCreate
-from app.api.routes.members import create_member, _require_enrollment_access, _embedding_from_photo
+from app.api.routes.members import create_member, _embedding_from_photo
 from app.api.routes.cameras import upload_and_analyze_video, remove_uploaded_video
 from app.config import settings
 
@@ -85,7 +85,7 @@ def test_weak_face_frame_preserves_verified_identity_and_last_good_scores():
     assert track.match_score == last_score
 
 
-def test_pending_identity_survives_short_camera_handoff():
+def test_appearance_handoff_does_not_transfer_face_identity():
     tracker = MultiCameraTracker()
     detection = Detection(3, "Person", 0.97, (0.1, 0.1, 0.8, 0.9), [0.3, 0.5, 0.2])
     first = tracker.update("CAM_01", [detection])[0]
@@ -95,16 +95,10 @@ def test_pending_identity_survives_short_camera_handoff():
     tracker.update("CAM_01", [])
     second = tracker.update("CAM_02", [detection])[0]
     assert second.track_id == first.track_id
-    assert second.pending_member_id == "MEM-1"
-    assert second.consistent_face_observations == 2
-
-
-def test_empty_enrollment_key_cannot_authorize(monkeypatch):
-    monkeypatch.setattr(settings, "face_enrollment_enabled", True)
-    monkeypatch.setattr(settings, "face_enrollment_admin_key", "")
-    with pytest.raises(HTTPException) as exc:
-        _require_enrollment_access("")
-    assert exc.value.status_code == 403
+    assert second.member_id is None
+    assert second.pending_member_id is None
+    assert second.consistent_face_observations == 0
+    assert second.verification_state == "UNKNOWN"
 
 
 def test_missing_models_report_service_unavailable(monkeypatch):
@@ -177,13 +171,13 @@ def test_member_creation_does_not_fake_enrollment():
     with Session(engine) as db:
         payload = MemberCreate(member_id="MEM-42", full_name="New Person",
                                email="new@example.com", phone="123")
-        member = create_member(payload, db, x_face_enrollment_key="")
+        member = create_member(payload, db)
         assert member.face_template is None
         assert member.appearance_signature == {}
         with pytest.raises(HTTPException) as exc:
             create_member(payload.model_copy(update={"member_id": "MEM-43", "avatar_base64": "data:image/png;base64,AAAA"}),
-                          db, x_face_enrollment_key="")
-        assert exc.value.status_code == 403
+                          db)
+        assert exc.value.status_code == 422
 
 
 def test_unverified_event_has_zero_points():
@@ -212,6 +206,6 @@ def test_verified_face_does_not_override_ambiguous_action_or_pilot_gate():
     member = {"MEM-1": {"short_name": "One P.", "member_number": "#1"}}
     decision = AttributionEngine(auto_score_enabled=True).evaluate(transition, member)
     assert decision.outcome_category == "INCONCLUSIVE"
-    assert "equally close" in decision.inconclusive_reason
+    assert "could not be determined" in decision.inconclusive_reason
     transition.action_ambiguous = False
     assert AttributionEngine(auto_score_enabled=False).evaluate(transition, member).outcome_category == "INCONCLUSIVE"

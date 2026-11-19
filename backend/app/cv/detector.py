@@ -2,6 +2,7 @@ import importlib.metadata
 import io
 import pickle
 import sys
+import threading
 import types
 import zipfile
 from dataclasses import dataclass, field
@@ -17,6 +18,9 @@ import numpy as np
 
 from app.config import settings, BASE_DIR
 from app.cv.zones import bbox_iou, point_in_polygon
+
+# Uploaded videos and webcam tests share loaded networks and their mutable caches.
+_INFERENCE_LOCK = threading.Lock()
 
 CLASS_NAMES: Dict[int, str] = {
     0: "Barbell",
@@ -463,9 +467,9 @@ class AllRackDetector:
                 tensor = tensor.contiguous(memory_format=torch.channels_last)
         except (StopIteration, AttributeError):
             pass
-        with torch.inference_mode():
+        with _INFERENCE_LOCK, torch.inference_mode():
             raw_out = model(tensor)
-        pred = (raw_out[0] if isinstance(raw_out, tuple) else raw_out)[0].float().cpu().numpy()  # [4+nc, 8400]
+            pred = (raw_out[0] if isinstance(raw_out, tuple) else raw_out)[0].float().cpu().numpy()  # [4+nc, 8400]
 
         xywh = pred[:4, :].T  # [8400, 4] in 640x640 coords (cx, cy, w, h)
         cls_probs = pred[4:, :]  # [nc, 8400]
@@ -500,6 +504,30 @@ class AllRackDetector:
                     if box[2] > box[0] and box[3] > box[1]:
                         results.append((int(cid), float(max_scores[idx]), box))
         return results
+
+    def detect_webcam_people(self, frame_rgb: np.ndarray) -> List[Detection]:
+        """Full-frame person diagnostics, including close-up webcam users.
+
+        CCTV masks, body-area limits, motion proposals, and equipment rules do
+        not apply to a webcam test. Only actual COCO person-model results count.
+        """
+        if self._person_model is None:
+            raise RuntimeError("Person detector is unavailable. Check the configured person model")
+        threshold = min(self.person_conf_threshold, settings.person_tracking_conf_threshold)
+        people = []
+        for class_id, confidence, box in self._run_raw_torch_yolo(
+            self._person_model, frame_rgb, conf_thresh=threshold,
+        ):
+            if (class_id != 0 or not np.isfinite(confidence) or confidence < threshold or
+                    not all(np.isfinite(value) for value in box)):
+                continue
+            if not (0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1):
+                continue
+            people.append(Detection(class_id=3, class_name="Person", confidence=round(confidence, 4),
+                                    bbox_xyxy=box, source="COCO_PERSON",
+                                    tracking_only=confidence < self.person_conf_threshold,
+                                    appearance_hist=self.compute_appearance_histogram(frame_rgb, box)))
+        return people
 
     def _detect_motion_persons(
         self,

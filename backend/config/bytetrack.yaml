@@ -1,6 +1,11 @@
-# Retained filename for compatibility. ALL RACK uses its own body tracker.
-# Runtime person gates: PERSON_CONF_THRESHOLD, PERSON_TRACKING_CONF_THRESHOLD,
-# PERSON_NMS_IOU and PERSON_TRACK_BUFFER_SEC. This is not Ultralytics ByteTrack.
-tracker_type: allrack
-# Legacy frame buffer for callers that do not supply source-time retention.
+# People use Ultralytics ByteTrack at 5–10 FPS. The runtime adapter derives
+# retention from PERSON_TRACK_BUFFER_SEC and the selected inference cadence.
+# Equipment retains the legacy tracker.
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.12
+new_track_thresh: 0.25
+match_thresh: 0.8
+fuse_score: true
+# Legacy helper fallback; native runtime retention is source-time based.
 track_buffer: 90

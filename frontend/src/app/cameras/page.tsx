@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import CalibrationEditor from "@/components/CalibrationEditor";
+import WebcamPersonTest from "@/components/WebcamPersonTest";
 import { API_BASE, apiFetch } from "@/lib/api";
 
 function LivePreview({ jobId }: { jobId: string }) {
@@ -58,13 +59,49 @@ const SCENARIOS = [
   },
 ];
 
+interface CameraChoice { id: string; name: string; }
+interface StationChoice { id: string; camera_id: string; name: string; }
+
 export default function CamerasAndCVStudioPage() {
-  const selectedCamera = "CAM_01";
-  const selectedStation = "STA_01";
+  const [cameras, setCameras] = useState<CameraChoice[]>([]);
+  const [stations, setStations] = useState<StationChoice[]>([]);
+  const [cameraId, setCameraId] = useState("");
+  const [stationId, setStationId] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.all([apiFetch<CameraChoice[]>("/api/cameras"), apiFetch<StationChoice[]>("/api/stations")])
+      .then(([cameraRows, stationRows]) => {
+        if (!active) return;
+        setCameras(cameraRows);
+        setStations(stationRows);
+        const saved = window.localStorage.getItem("allrack_selected_camera");
+        const selected = cameraRows.find((camera) => camera.id === saved)?.id || cameraRows[0]?.id || "";
+        setCameraId(selected);
+        setStationId(stationRows.find((station) => station.camera_id === selected)?.id || "");
+        if (!selected) setError("No cameras are configured.");
+      }).catch((reason) => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, []);
+  function chooseCamera(id: string) {
+    setCameraId(id);
+    setStationId(stations.find((station) => station.camera_id === id)?.id || "");
+    window.localStorage.setItem("allrack_selected_camera", id);
+  }
+  if (!cameraId) return <AppShell><p role="status">{error || "Loading cameras…"}</p></AppShell>;
+  return <CameraWorkspace key={`${cameraId}:${stationId}`} selectedCamera={cameraId} selectedStation={stationId}
+    cameras={cameras} stations={stations.filter((station) => station.camera_id === cameraId)}
+    onCameraChange={chooseCamera} onStationChange={setStationId} />;
+}
+
+function CameraWorkspace({ selectedCamera, selectedStation, cameras, stations, onCameraChange, onStationChange }: {
+  selectedCamera: string; selectedStation: string; cameras: CameraChoice[]; stations: StationChoice[];
+  onCameraChange: (id: string) => void; onStationChange: (id: string) => void;
+}) {
   const [stagedVideo, setStagedVideo] = useState<any>(null);
   const [calibrationSaved, setCalibrationSaved] = useState(false);
   const [useCalibration, setUseCalibration] = useState(true);
-  const [sampleFps, setSampleFps] = useState(1.0);
+  const [sampleFps, setSampleFps] = useState(5.0);
   const [videoReport, setVideoReport] = useState<any>(null);
 
   const [selectedScenario, setSelectedScenario] = useState("SELF_RESTORATION");
@@ -73,15 +110,24 @@ export default function CamerasAndCVStudioPage() {
   const [pilotMetrics, setPilotMetrics] = useState<any>(null);
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [startingJob, setStartingJob] = useState(false);
   const [videoJob, setVideoJob] = useState<any>(null);
   const [sourcePlaybackError, setSourcePlaybackError] = useState(false);
 
   useEffect(() => {
-    const savedJobId = window.localStorage.getItem("allrack_video_job_id");
+    // Preserve the previous single-camera workspace on its first upgrade.
+    if (selectedCamera === "CAM_01") {
+      for (const name of ["allrack_video_job_id", "allrack_staged_video"]) {
+        const old = window.localStorage.getItem(name);
+        if (old && !window.localStorage.getItem(`${name}_${selectedCamera}`)) window.localStorage.setItem(`${name}_${selectedCamera}`, old);
+        window.localStorage.removeItem(name);
+      }
+    }
+    const savedJobId = window.localStorage.getItem(`allrack_video_job_id_${selectedCamera}`);
     if (savedJobId) setVideoJob({ job_id: savedJobId, status: "queued" });
-    const staged = window.localStorage.getItem("allrack_staged_video");
+    const staged = window.localStorage.getItem(`allrack_staged_video_${selectedCamera}`);
     if (staged) {
-      try { setStagedVideo(JSON.parse(staged)); } catch { window.localStorage.removeItem("allrack_staged_video"); }
+      try { setStagedVideo(JSON.parse(staged)); } catch { window.localStorage.removeItem(`allrack_staged_video_${selectedCamera}`); }
     }
     apiFetch("/api/cv/model-info")
       .then(setModelInfo)
@@ -128,7 +174,7 @@ export default function CamerasAndCVStudioPage() {
 
   async function handleVideoUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || uploading || removing || startingJob) return;
     setVideoReport(null);
     setVideoJob(null);
     setStagedVideo(null);
@@ -158,8 +204,8 @@ export default function CamerasAndCVStudioPage() {
       }
       if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
       setStagedVideo(data);
-      window.localStorage.setItem("allrack_staged_video", JSON.stringify(data));
-      window.localStorage.removeItem("allrack_video_job_id");
+      window.localStorage.setItem(`allrack_staged_video_${selectedCamera}`, JSON.stringify(data));
+      window.localStorage.removeItem(`allrack_video_job_id_${selectedCamera}`);
     } catch (err: any) {
       setVideoReport({ error: err?.message || "Upload failed" });
     } finally {
@@ -169,24 +215,25 @@ export default function CamerasAndCVStudioPage() {
   }
 
   async function runUploadedVideo() {
-    if (!stagedVideo || (useCalibration && !calibrationSaved)) return;
+    if (!stagedVideo || startingJob || !selectedStation || (useCalibration && !calibrationSaved)) return;
+    setStartingJob(true);
     try {
       setVideoReport(null);
       const data = await apiFetch<any>(`/api/cv/run-uploaded-video/${selectedCamera}`, {
         method: "POST",
         body: JSON.stringify({ filename: stagedVideo.uploaded_file, sample_fps: sampleFps,
-          use_calibration: useCalibration }),
+          use_calibration: useCalibration, station_id: selectedStation || undefined }),
       });
       setVideoJob(data);
-      window.localStorage.setItem("allrack_video_job_id", data.job_id);
+      window.localStorage.setItem(`allrack_video_job_id_${selectedCamera}`, data.job_id);
     } catch (error: any) {
       setVideoReport({ error: error.message || "Could not start video processing" });
-    }
+    } finally { setStartingJob(false); }
   }
 
   async function removeUploadedVideo() {
     const filename = stagedVideo?.uploaded_file;
-    if (!filename || removing || ["queued", "running"].includes(videoJob?.status)) return;
+    if (!filename || removing || startingJob || ["queued", "running"].includes(videoJob?.status)) return;
     setRemoving(true);
     try {
       await apiFetch(`/api/cv/upload-video/${selectedCamera}/${encodeURIComponent(filename)}`, {
@@ -197,8 +244,8 @@ export default function CamerasAndCVStudioPage() {
       setVideoReport(null);
       setCalibrationSaved(false);
       setSourcePlaybackError(false);
-      window.localStorage.removeItem("allrack_staged_video");
-      window.localStorage.removeItem("allrack_video_job_id");
+      window.localStorage.removeItem(`allrack_staged_video_${selectedCamera}`);
+      window.localStorage.removeItem(`allrack_video_job_id_${selectedCamera}`);
     } catch (error: any) {
       setVideoReport({ error: error?.message || "Could not remove uploaded video" });
     } finally {
@@ -250,18 +297,35 @@ export default function CamerasAndCVStudioPage() {
 
   return (
     <AppShell>
+      <div className="mb-6 flex flex-wrap items-end gap-4 rounded-xl border border-slate-200 bg-white p-4">
+        <label className="text-xs font-semibold text-slate-600">Camera
+          <select aria-label="Camera" value={selectedCamera} disabled={uploading || removing || startingJob} onChange={(event) => onCameraChange(event.target.value)}
+            className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            {cameras.map((camera) => <option key={camera.id} value={camera.id}>{camera.id} · {camera.name}</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-slate-600">Station
+          <select aria-label="Station" value={selectedStation} disabled={uploading || removing || startingJob || stations.length < 2} onChange={(event) => onStationChange(event.target.value)}
+            className="mt-1 block rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900">
+            {!stations.length && <option value="">No station configured</option>}
+            {stations.map((station) => <option key={station.id} value={station.id}>{station.name}</option>)}
+          </select>
+        </label>
+        <p className="max-w-lg text-xs text-slate-600">Each camera keeps its own recording and job. The same verified member ID appears across cameras; new tracks wait for face confirmation.</p>
+      </div>
       <div className="space-y-8 max-w-7xl mx-auto">
         <div>
           <h1 className="text-[28px] font-bold text-[#0b1c30]">
-            Offline CCTV Video Testing Pipeline
+            3-Camera Testing Studio
           </h1>
           <p className="text-sm text-[#434655] mt-1">
-            Test pre-recorded gym CCTV videos without a live RTSP stream: runs
-            YOLOv8s (`ALL_Rack_YOLOv8s_baselineB.pt`) + CCTV Dumbbell Detector +
-            ByteTrack ReID + Station State Machine and outputs annotated MP4
+            Test person detection with a live webcam, or analyze uploaded CCTV videos with
+            YOLO detection, body tracking, and station rules. Uploaded recordings produce annotated MP4
             video &amp; compliance events.
           </p>
         </div>
+
+        <WebcamPersonTest cameraId={selectedCamera} modelReady={modelInfo?.person_model_loaded} />
 
         {/* Trained Model Telemetry Banner */}
         <div className="bg-[#0b1c30] text-white rounded-2xl p-6 shadow-sm grid grid-cols-1 md:grid-cols-5 gap-4">
@@ -332,10 +396,8 @@ export default function CamerasAndCVStudioPage() {
                   onChange={(e) => setSampleFps(Number(e.target.value))}
                   className="font-bold text-[#0b1c30] bg-transparent"
                 >
-                  <option value={0.5}>0.5 FPS (Quick check)</option>
-                  <option value={1.0}>1.0 FPS (Balanced)</option>
-                  <option value={2.0}>2.0 FPS (Detailed)</option>
-                  <option value={4.0}>4.0 FPS (High Density)</option>
+                  <option value={5.0}>5 FPS (Body tracking)</option>
+                  <option value={10.0}>10 FPS (More tracking detail)</option>
                 </select>
               </div>
               <span className="text-xs text-[#434655]">Sets model and rule sampling; the output video keeps the source frame rate.</span>
@@ -346,6 +408,7 @@ export default function CamerasAndCVStudioPage() {
                   : "+ Upload Custom Video (.mp4/.mov/.avi/.mkv)"}
                 <input
                   type="file"
+                  disabled={uploading || removing || startingJob}
                   accept=".mp4,.mov,.avi,.mkv,video/mp4,video/quicktime,video/x-matroska"
                   onChange={handleVideoUpload}
                   className="hidden"
@@ -354,7 +417,7 @@ export default function CamerasAndCVStudioPage() {
             </div>
           </div>
 
-          {stagedVideo && <CalibrationEditor cameraId={selectedCamera} stationId={selectedStation}
+          {stagedVideo && selectedStation && <CalibrationEditor key={stagedVideo.uploaded_file} cameraId={selectedCamera} stationId={selectedStation}
             sourceVideo={stagedVideo.uploaded_file} onSavedChange={setCalibrationSaved} />}
 
           {stagedVideo && (
@@ -362,7 +425,7 @@ export default function CamerasAndCVStudioPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-bold">Uploaded: {stagedVideo.uploaded_file}</p>
                 <button type="button" onClick={removeUploadedVideo}
-                  disabled={removing || ["queued", "running"].includes(videoJob?.status)}
+                  disabled={removing || startingJob || ["queued", "running"].includes(videoJob?.status)}
                   className="px-3 py-2 rounded-lg border border-red-300 text-red-700 text-xs font-bold disabled:opacity-50">
                   {removing ? "Removing..." : "Remove video"}
                 </button>
@@ -380,8 +443,8 @@ export default function CamerasAndCVStudioPage() {
               {useCalibration && !calibrationSaved && <p className="text-xs text-amber-700">Draw zones on this video's frame and save calibration before running.</p>}
               {!useCalibration && <p className="text-xs text-slate-600">Detection and tracking run; calibrated rule events and points are disabled.</p>}
               <button type="button" onClick={runUploadedVideo}
-                disabled={removing || ["queued", "running"].includes(videoJob?.status) || (useCalibration && !calibrationSaved)}
-                className="px-4 py-2 rounded-lg bg-[#004ac6] text-white text-sm font-bold disabled:opacity-50">Run model on uploaded video</button>
+                disabled={removing || startingJob || !selectedStation || ["queued", "running"].includes(videoJob?.status) || (useCalibration && !calibrationSaved)}
+                className="px-4 py-2 rounded-lg bg-[#004ac6] text-white text-sm font-bold disabled:opacity-50">{startingJob ? "Starting…" : "Run model on uploaded video"}</button>
             </div>
           )}
 
@@ -551,6 +614,7 @@ export default function CamerasAndCVStudioPage() {
                             <strong>
                               {ev.attributed_member_name}{" "}
                               {ev.attributed_member_number || ""}
+                              {ev.local_track_id && <span className="ml-2 text-xs font-normal text-slate-500">{ev.local_track_id} · {ev.identification_status || "Unknown"}{ev.attributed_member_id ? ` · ${ev.attributed_member_id}` : ""}</span>}
                             </strong>{" "}
                             • Status: <strong>{ev.status_badge}</strong> • Conf:{" "}
                             {(ev.confidence * 100).toFixed(1)}%
@@ -573,7 +637,7 @@ export default function CamerasAndCVStudioPage() {
                       {(videoReport.timeline || []).map((step: any) => (
                         <div
                           key={step.frame_index}
-                          className="p-2 rounded bg-white border border-slate-200 flex items-center justify-between"
+                          className="p-2 rounded bg-white border border-slate-200 flex flex-wrap items-center justify-between gap-2"
                         >
                           <span>
                             f#{step.frame_index} (t={step.timestamp_sec}s)
@@ -584,6 +648,15 @@ export default function CamerasAndCVStudioPage() {
                           <span className="text-[#006a63]">
                             {step.detections_count} objs
                           </span>
+                          <div className="w-full space-y-1 text-slate-700">
+                            {(step.active_tracks || []).filter((track: any) => track.class_name === "Person").map((track: any) => (
+                              <div key={track.track_id}>
+                                {track.member_id ? `${track.member_id} · Verified · score ${Number(track.match_score || 0).toFixed(2)}` :
+                                  `Person · ${track.verification_state === "PENDING" ? "Pending" : "Unknown"}`}
+                                <span className="text-slate-500"> · {track.local_track_id || `local track ${track.track_id}`} · faces {track.face_sample_count || 0}/3</span>
+                              </div>
+                            ))}
+                          </div>
                         </div>
                       ))}
                     </div>

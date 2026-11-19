@@ -3,9 +3,11 @@ import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,7 @@ from app.cv.calibration import calibration_status, polygon_error
 from app.cv.face_service import FaceModelsUnavailable
 from app.cv.pipeline import cv_pipeline
 from app.cv.video_pipeline import video_test_pipeline
+from app.cv.webcam import MAX_FRAME_BYTES, WebcamBusy, analyze_webcam_frame, discard_webcam_session, finish_webcam_session
 from app.services.video_jobs import active_job_for_source, cancel_previous_jobs, queue_job, read_status, run_job, source_has_active_job, stream_preview
 from app.db.database import get_db
 from app.db.models import (
@@ -46,7 +49,47 @@ class SampleVideoRunRequest(BaseModel):
     filename: str = "cam01_dumbbell_rack.mp4"
     camera_id: str = "CAM_01"
     station_id: Optional[str] = None
-    sample_fps: float = 1.5
+    sample_fps: float = 5.0
+
+
+@router.post("/cv/webcam/{camera_id}/detect")
+async def detect_webcam_frame(camera_id: str, file: UploadFile = File(...),
+                              session_id: Optional[UUID] = Form(default=None),
+                              timestamp_sec: Optional[float] = Form(default=None), db: Session = Depends(get_db)):
+    """Detect people and verify enrolled identity in an isolated webcam session."""
+    if camera_id not in ALLOWED_CAMERA_IDS:
+        raise HTTPException(status_code=400, detail="Unknown camera")
+    if file.content_type not in ("image/jpeg", "image/png"):
+        raise HTTPException(status_code=415, detail="Send JPEG or PNG webcam frames")
+    content = await file.read(MAX_FRAME_BYTES + 1)
+    if len(content) > MAX_FRAME_BYTES:
+        raise HTTPException(status_code=413, detail="Webcam frame exceeds the 2 MB limit")
+    try:
+        return await run_in_threadpool(analyze_webcam_frame, cv_pipeline.detector, content, camera_id, db, session_id, timestamp_sec)
+    except WebcamBusy as exc:
+        raise HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": "1"}) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.delete("/cv/webcam/{camera_id}/sessions/{session_id}")
+async def end_webcam_session(camera_id: str, session_id: UUID):
+    if camera_id not in ALLOWED_CAMERA_IDS:
+        raise HTTPException(status_code=400, detail="Unknown camera")
+    await run_in_threadpool(discard_webcam_session, camera_id, session_id)
+    return {"ended": True}
+
+
+@router.post("/cv/webcam/{camera_id}/sessions/{session_id}/finish")
+async def finish_video_identity_session(camera_id: str, session_id: UUID, db: Session = Depends(get_db)):
+    if camera_id not in ALLOWED_CAMERA_IDS:
+        raise HTTPException(status_code=400, detail="Unknown camera")
+    try:
+        return await run_in_threadpool(finish_webcam_session, camera_id, session_id, db)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/cameras", response_model=List[CameraOut])
@@ -190,8 +233,12 @@ def update_station_zones(station_id: str, payload: StationZoneUpdate, db: Sessio
 
 
 @router.get("/cv/calibration-status/{camera_id}")
-def get_calibration_status(camera_id: str, filename: Optional[str] = None, db: Session = Depends(get_db)):
-    station = db.query(Station).filter(Station.camera_id == camera_id).first()
+def get_calibration_status(camera_id: str, filename: Optional[str] = None, db: Session = Depends(get_db),
+                           station_id: Optional[str] = None):
+    query = db.query(Station).filter(Station.camera_id == camera_id)
+    if station_id:
+        query = query.filter(Station.id == station_id)
+    station = query.first()
     if not station:
         raise HTTPException(status_code=404, detail="Station not configured")
     status = calibration_status(station.polygon_zones, camera_id, filename)
@@ -302,13 +349,13 @@ def list_available_sample_videos():
 @router.post("/cv/run-sample-video")
 def run_sample_video_pipeline(payload: SampleVideoRunRequest, db: Session = Depends(get_db)):
     """
-    Runs the full CV pipeline (YOLOv8s + ByteTrack + ReID + Zone FSM + Annotated H.264 MP4 output)
+    Runs YOLOv8s + ByteTrack + deferred identity + Zone FSM + annotated H.264 MP4 output
     on one of the staged CCTV sample videos.
     """
     if payload.camera_id not in ALLOWED_CAMERA_IDS:
         raise HTTPException(status_code=400, detail="Only CAM_01, CAM_02, and CAM_03 are in MVP scope")
-    if not 0.5 <= payload.sample_fps <= 30:
-        raise HTTPException(status_code=400, detail="sample_fps must be between 0.5 and 30")
+    if not 5 <= payload.sample_fps <= 10:
+        raise HTTPException(status_code=400, detail="sample_fps must be between 5 and 10 for body tracking")
 
     sample_path = Path(settings.media_dir) / "sample_videos" / Path(payload.filename).name
     if not sample_path.exists():
@@ -351,7 +398,7 @@ async def upload_and_analyze_video(
         while chunk := await file.read(1024 * 1024):
             size_bytes += len(chunk)
             output.write(chunk)
-    cancel_previous_jobs()
+    cancel_previous_jobs(camera_id)
     return {"uploaded_file": safe_name, "size_bytes": size_bytes,
             "source_url": f"/media/uploads/{safe_name}"}
 
@@ -375,8 +422,9 @@ def remove_uploaded_video(camera_id: str, filename: str):
 
 class UploadedVideoRunRequest(BaseModel):
     filename: str
-    sample_fps: float = 1.5
+    sample_fps: float = 5.0
     use_calibration: bool = True
+    station_id: Optional[str] = None
 
 
 @router.post("/cv/run-uploaded-video/{camera_id}")
@@ -384,22 +432,24 @@ def run_uploaded_video(camera_id: str, payload: UploadedVideoRunRequest,
                        background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     if camera_id not in ALLOWED_CAMERA_IDS:
         raise HTTPException(status_code=400, detail="Unknown camera")
-    if not 0.5 <= payload.sample_fps <= 30:
-        raise HTTPException(status_code=400, detail="sample_fps must be between 0.5 and 30")
+    if not 5 <= payload.sample_fps <= 10:
+        raise HTTPException(status_code=400, detail="sample_fps must be between 5 and 10 for body tracking")
     filename = payload.filename
     if Path(filename).name != filename or not filename.startswith(f"{camera_id.lower()}_"):
         raise HTTPException(status_code=400, detail="Invalid uploaded video")
     dest = Path(settings.media_dir) / "uploads" / filename
     if not dest.is_file():
         raise HTTPException(status_code=404, detail="Uploaded video not found")
-    station = db.query(Station).filter(Station.camera_id == camera_id).first()
+    station_query = db.query(Station).filter(Station.camera_id == camera_id)
+    if payload.station_id:
+        station_query = station_query.filter(Station.id == payload.station_id)
+    station = station_query.first()
+    if not station:
+        raise HTTPException(status_code=404, detail="Station not configured for this camera")
     zones = station.polygon_zones if station else {}
     status = calibration_status(zones, camera_id, filename)
     if payload.use_calibration and not status["valid"]:
         raise HTTPException(status_code=409, detail=" ".join(status["errors"]))
-    if not station:
-        raise HTTPException(status_code=404, detail="Station not configured")
-
     existing = active_job_for_source(filename)
     if existing:
         return {**existing, "station_id": station.id,

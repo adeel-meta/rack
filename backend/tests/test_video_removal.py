@@ -78,3 +78,24 @@ def test_new_upload_cancels_running_job_and_removes_old_source(monkeypatch, tmp_
     finally:
         video_jobs._active.discard(job_id)
         video_jobs._cancelled.discard(job_id)
+
+
+def test_upload_cancellation_keeps_other_camera_jobs_and_sources(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "media_dir", str(tmp_path))
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    jobs = [("1" * 12, "cam_01_one.mkv", "CAM_01"), ("2" * 12, "cam_02_two.mkv", "CAM_02")]
+    for job_id, filename, camera_id in jobs:
+        (uploads / filename).write_bytes(b"recording")
+        video_jobs.queue_job(job_id, filename, camera_id)
+    try:
+        video_jobs.cancel_previous_jobs("CAM_01")
+        assert video_jobs.read_status(jobs[0][0])["status"] == "cancelled"
+        assert video_jobs.read_status(jobs[1][0])["status"] == "queued"
+        assert video_jobs.active_job_for_source(jobs[1][1])["job_id"] == jobs[1][0]
+        assert (uploads / jobs[1][1]).exists()
+        assert jobs[1][0] not in video_jobs._cancelled
+    finally:
+        for job_id, _, _ in jobs:
+            video_jobs._active.discard(job_id)
+            video_jobs._cancelled.discard(job_id)

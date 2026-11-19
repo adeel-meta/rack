@@ -27,6 +27,8 @@ class TrackedObject:
     verification_state: str = "UNKNOWN"
     pending_member_id: Optional[str] = None
     consistent_face_observations: int = 0
+    enrollment_fingerprint: Optional[str] = None
+    last_face_timestamp: Optional[float] = None
     age_frames: int = 1
     missed_frames: int = 0
     coast_frames: int = 0
@@ -38,6 +40,41 @@ class TrackedObject:
     detection_source: str = "MODEL"
     confirmed: bool = True
     image_valid: bool = True
+    partial_observation: bool = False
+    identity_epoch: int = 0
+    face_candidates: list = field(default_factory=list, repr=False)
+    face_last_probe: Optional[float] = None
+    face_first_candidate: Optional[float] = None
+    face_batch_done: bool = False
+    face_batch_count: int = 0
+    face_sample_count: int = 0
+    face_feedback: str = "LOOKING_FOR_FACE"
+    face_gallery_signature: Optional[str] = None
+
+    def clear_identity(self):
+        self.member_id = None
+        self.pending_member_id = None
+        self.verification_state = "UNKNOWN"
+        self.identity_source = None
+        self.match_score = 0.0
+        self.second_best_score = 0.0
+        self.consistent_face_observations = 0
+        self.enrollment_fingerprint = None
+        self.face_candidates.clear()
+        self.face_first_candidate = None
+        self.face_batch_done = False
+        self.face_sample_count = 0
+        self.face_feedback = "LOOKING_FOR_FACE"
+
+    def reset_identity_segment(self):
+        self.identity_epoch += 1
+        self.clear_identity()
+        self.face_last_probe = None
+        self.last_face_timestamp = None
+
+    @property
+    def local_track_id(self) -> str:
+        return f"{self.camera_id}_{'T' if self.class_name == 'Person' else 'E'}_{self.track_id}"
 
     @property
     def center(self) -> Tuple[float, float]:
@@ -207,6 +244,18 @@ class MultiCameraTracker:
 
             if best_idx >= 0:
                 trk = cam_tracks[best_idx]
+                if trk.class_name == "Person":
+                    pair_score = next(score for _, score, di, ti in candidates
+                                      if di == det_idx and ti == best_idx)
+                    ambiguous = any(abs(score - pair_score) < 0.08
+                                    for _, score, di, ti in candidates
+                                    if (di == det_idx and ti != best_idx) or
+                                       (ti == best_idx and di != det_idx))
+                    uncertain_recovery = trk.missed_frames > 0 and (
+                        bbox_iou(trk.bbox_xyxy, det.bbox_xyxy) < 0.25 or
+                        cosine_similarity(trk.appearance_hist, det.appearance_hist) < 0.80)
+                    if ambiguous or uncertain_recovery:
+                        trk.reset_identity_segment()
                 steps = now - trk.observed_time
                 observed = trk.observed_box or trk.bbox_xyxy
                 old_center = ((observed[0] + observed[2]) / 2, (observed[1] + observed[3]) / 2)
@@ -262,14 +311,7 @@ class MultiCameraTracker:
                     detection_source=det.source,
                     confirmed=det.source != "MOTION",
                     appearance_hist=det.appearance_hist,
-                    member_id=reid_track.member_id if reid_track else None,
-                    reid_similarity=reid_track.reid_similarity if reid_track else 0.0,
-                    identity_source=reid_track.identity_source if reid_track else None,
-                    match_score=reid_track.match_score if reid_track else 0.0,
-                    second_best_score=reid_track.second_best_score if reid_track else 0.0,
-                    verification_state=reid_track.verification_state if reid_track else "UNKNOWN",
-                    pending_member_id=reid_track.pending_member_id if reid_track else None,
-                    consistent_face_observations=reid_track.consistent_face_observations if reid_track else 0,
+                    # Appearance may continue a body ID, never a member identity.
                 )
                 updated_tracks.append(new_obj)
                 if new_obj.class_name == "Person":

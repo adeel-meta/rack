@@ -74,12 +74,13 @@ def _remove_cancelled_source(filename):
     (Path(settings.media_dir) / "uploads" / filename).unlink(missing_ok=True)
 
 
-def cancel_previous_jobs():
-    """Replace active video runs when a new source is uploaded."""
+def cancel_previous_jobs(camera_id):
+    """Replace this camera's active runs without interrupting other cameras."""
     sources = set()
     for job_id in tuple(_active):
         status = read_status(job_id)
-        if not status or status.get("status") not in {"queued", "running"}:
+        if (not status or status.get("camera_id") != camera_id or
+                status.get("status") not in {"queued", "running"}):
             continue
         _cancelled.add(job_id)
         sources.add(status["source_video"])

@@ -132,6 +132,12 @@ class Member(Base):
     def face_enrollment_status(self):
         return self.face_template.status if self.face_template else "UNENROLLED"
 
+    @property
+    def face_sample_count(self):
+        if not self.face_template:
+            return 0
+        return len(self.face_template.samples) or 1
+
 
 class FaceTemplate(Base):
     """Private enrollment data; never serialize in public member responses."""
@@ -143,6 +149,18 @@ class FaceTemplate(Base):
     status = Column(String(24), default="ENROLLED", nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     member = relationship("Member", back_populates="face_template")
+    samples = relationship("FaceSample", cascade="all, delete-orphan", order_by="FaceSample.pose")
+
+
+class FaceSample(Base):
+    """Private enrollment vectors. Original photographs are never persisted."""
+
+    __tablename__ = "face_samples"
+    member_id = Column(String(32), ForeignKey("face_templates.member_id", ondelete="CASCADE"), primary_key=True)
+    pose = Column(String(16), primary_key=True)
+    embedding = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    __table_args__ = (CheckConstraint("pose IN ('front', 'left', 'right')", name="ck_face_samples_pose"),)
 
 
 class ComplianceEvent(Base):

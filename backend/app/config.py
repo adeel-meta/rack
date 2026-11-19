@@ -35,11 +35,14 @@ class Settings(BaseModel):
     face_detector_path: str = os.getenv("FACE_DETECTOR_PATH", str(BACKEND_DIR / "models" / "face_detection_yunet_2023mar.onnx"))
     face_recognizer_path: str = os.getenv("FACE_RECOGNIZER_PATH", str(BACKEND_DIR / "models" / "face_recognition_sface_2021dec.onnx"))
     face_model_id: str = "sface_2021dec"
-    face_enrollment_enabled: bool = os.getenv("FACE_ENROLLMENT_ENABLED", "false").lower() == "true"
-    face_enrollment_admin_key: str = os.getenv("FACE_ENROLLMENT_ADMIN_KEY", "")
     face_auto_score_enabled: bool = os.getenv("FACE_AUTO_SCORE_ENABLED", "false").lower() == "true"
-    face_min_cosine: float = float(os.getenv("FACE_MIN_COSINE", "0.40"))
+    face_min_cosine: float = float(os.getenv("FACE_MIN_COSINE", "0.60"))
     face_min_margin: float = float(os.getenv("FACE_MIN_MARGIN", "0.08"))
+    face_enrollment_min_sharpness: float = float(os.getenv("FACE_ENROLLMENT_MIN_SHARPNESS", "80"))
+    face_probe_interval_sec: float = 0.5
+    face_collection_sec: float = 1.5
+    face_min_sharpness: float = 35.0
+    person_tracking_fps: float = 5.0
 
 
 settings = Settings()

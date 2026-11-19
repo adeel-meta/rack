@@ -1,0 +1,5 @@
+# Optional recording-diagnostic/export tools, verified with Python 3.12.
+# Install on top of the existing backend environment; production stays unchanged.
+onnx==1.23.2
+onnxruntime==1.32.0
+psutil>=5.9

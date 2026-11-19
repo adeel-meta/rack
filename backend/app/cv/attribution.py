@@ -78,7 +78,7 @@ class AttributionEngine:
         if transition.occluded or transition.event_trigger == "INCONCLUSIVE":
             inconclusive_reason = "Camera occlusion obstructed equipment state transition (SOW 5.8)"
         elif transition.action_ambiguous:
-            inconclusive_reason = "Several people were equally close to the equipment action"
+            inconclusive_reason = "The person who interacted with the equipment could not be determined"
         elif not self.auto_score_enabled:
             inconclusive_reason = "Face scoring awaits pilot validation"
         elif combined_conf < self.min_state_confidence:

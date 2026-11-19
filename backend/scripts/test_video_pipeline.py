@@ -28,7 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description="ALL Rack Offline Video Testing Pipeline")
     parser.add_argument("--video", type=str, default=None, help="Path to a custom video file (.mp4/.mov/.avi/.mkv)")
     parser.add_argument("--camera", type=str, default="CAM_01", choices=["CAM_01", "CAM_02", "CAM_03"])
-    parser.add_argument("--fps", type=float, default=1.5, help="Sampling rate in frames per second")
+    parser.add_argument("--fps", type=float, default=5.0, help="Body tracking FPS (5–10; source playback speed is preserved)")
     parser.add_argument("--json-out", type=str, default=None, help="Optional path to save JSON report")
     args = parser.parse_args()
 

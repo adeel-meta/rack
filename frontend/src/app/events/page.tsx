@@ -462,6 +462,7 @@ export default function ComplianceEventsPage() {
                         selectedEvent.attributed_member_name}
                     </span>
                   </div>
+                  {selectedEvent.event_metadata?.local_track_id && <p className="mt-1 text-xs text-slate-500">{selectedEvent.event_metadata.local_track_id} · Identity {selectedEvent.event_metadata.identification_status || "Unknown"}{selectedEvent.attributed_member_id ? ` · ${selectedEvent.attributed_member_id}` : ""}</p>}
                 </div>
 
                 <div>

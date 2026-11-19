@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 from app.cv.attribution import AttributionEngine
 from app.cv.detector import AllRackDetector, Detection
 from app.cv.evidence import EvidenceCaptureBuffer
-from app.cv.face_service import FaceIdentityService, enrolled_roster
+from app.cv.face_service import enrolled_roster
+from app.cv.track_identity import TrackIdentityService
+from app.cv.byte_tracker import ByteTrackMultiCameraTracker
+from app.cv.deferred_identity import DeferredIdentityResolver
 from app.cv.state_machine import StationStateMachine
-from app.cv.tracker import MultiCameraTracker
 from app.db.models import ComplianceEvent, Member, Station, SystemPolicy
 from app.services.rule_engine import apply_rule_for_event
 
@@ -17,15 +19,16 @@ from app.services.rule_engine import apply_rule_for_event
 class AllRackCVPipeline:
     """
     End-to-end ALL Rack CV Pipeline connecting:
-    YOLOv8s Detector -> MultiCameraTracker (ByteTrack + ReID) -> StationStateMachine (FSM)
+    YOLOv8s Detector -> ByteTrack -> best-face identity -> StationStateMachine (FSM)
     -> AttributionEngine (SOW 5.6–5.8 INCONCLUSIVE Gate) -> RuleEngine -> EvidenceCaptureBuffer.
     """
 
     def __init__(self):
         self.detector = AllRackDetector()
-        self.tracker = MultiCameraTracker()
+        self.tracker = ByteTrackMultiCameraTracker()
         self.attribution_engine = AttributionEngine()
-        self.face_service = FaceIdentityService()
+        self.face_service = TrackIdentityService()
+        self.deferred_identity = DeferredIdentityResolver(self.tracker.run_id)
         self.evidence_buffer = EvidenceCaptureBuffer()
         self.station_machines: Dict[str, StationStateMachine] = {}
 
@@ -73,10 +76,19 @@ class AllRackCVPipeline:
             camera_id=camera_id,
             detections=filtered,
             checked_in_roster=roster,
+            timestamp_sec=timestamp_sec,
+            frame_size=frame_bgr.shape[1::-1] if frame_bgr is not None else None,
         )
-        self.face_service.invalidate_unenrolled(tracks, templates)
+        fsm = self.get_or_create_fsm(station, confirm_frames=1)
+        identity_tracks = list(self.tracker.active_tracks.get(camera_id, []))
+        identity_tracks += [t for t in (fsm.creator_track, fsm.last_interactor_track) if t is not None]
+        self.face_service.invalidate_unenrolled(identity_tracks, templates)
         if frame_bgr is not None and templates:
-            self.face_service.identify_tracks(frame_bgr, tracks, templates)
+            self.face_service.identify_tracks(frame_bgr, tracks, templates, timestamp_sec)
+        self.deferred_identity.resolve(tracks, members_by_id, timestamp_sec)
+        retired = self.tracker.drain_retired(camera_id)
+        self.face_service.finalize_tracks(retired, templates)
+        self.deferred_identity.resolve(retired, members_by_id, timestamp_sec)
         self.evidence_buffer.push_frame_meta(camera_id, frame_index, tracks)
 
         fsm = self.get_or_create_fsm(station, confirm_frames=1)
@@ -157,6 +169,9 @@ class AllRackCVPipeline:
                 },
             )
             db.add(created_event)
+            self.deferred_identity.register(created_event, transition)
+            actors = [t for t in (transition.creator_track, transition.restorer_track) if t is not None]
+            self.deferred_identity.resolve(actors, members_by_id, timestamp_sec)
 
         db.commit()
         return {
@@ -168,6 +183,9 @@ class AllRackCVPipeline:
             "active_tracks": [
                 {
                     "track_id": t.track_id,
+                    "local_track_id": t.local_track_id,
+                    "verification_state": t.verification_state,
+                    "face_sample_count": t.face_sample_count,
                     "class_name": t.class_name,
                     "confidence": t.confidence,
                     "bbox_xyxy": t.bbox_xyxy,

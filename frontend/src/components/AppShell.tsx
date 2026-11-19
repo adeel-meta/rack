@@ -21,7 +21,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-[#f8f9ff] text-[#0b1c30]">
       {/* Persistent Left Sidebar (Figma 29:6781 / 29:6428 / 29:6149 / 29:5440 / 29:5119) */}
-      <aside className="w-64 bg-white border-r border-slate-200 flex flex-col justify-between shrink-0">
+      <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col justify-between shrink-0">
         <div>
           <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
             <div>
@@ -101,9 +101,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Operator Bar */}
-        <header className="h-16 bg-white border-b border-slate-200 px-8 flex items-center justify-between shrink-0">
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-8 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded bg-[#eff4ff] text-[#004ac6]">
+            <span className="md:hidden text-sm font-extrabold">ALL RACK</span>
+            <span className="hidden md:inline text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded bg-[#eff4ff] text-[#004ac6]">
               3-Camera Fixed MVP Boundary
             </span>
             <span className="text-xs text-[#434655] hidden md:inline">
@@ -122,7 +123,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <div className="h-8 w-8 rounded-full bg-[#e5eeff] text-[#004ac6] flex items-center justify-center text-xs font-bold">
                 AD
               </div>
-              <div className="text-xs">
+              <div className="hidden lg:block text-xs">
                 <div className="font-semibold text-[#0b1c30]">Admin</div>
                 <div className="text-[10px] text-[#737686]">Shift Lead</div>
               </div>
@@ -130,7 +131,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-8 overflow-y-auto">{children}</main>
+        <nav aria-label="Mobile navigation" className="md:hidden flex gap-2 overflow-x-auto border-b border-slate-200 bg-white p-3">
+          {NAV_ITEMS.map((item) => <Link key={item.href} href={item.href}
+            className={`shrink-0 rounded-lg px-3 py-2 text-xs font-semibold ${pathname === item.href ? "bg-[#0b1c30] text-white" : "text-slate-700 bg-slate-50"}`}>{item.label}</Link>)}
+        </nav>
+        <main className="flex-1 p-4 md:p-8 overflow-y-auto">{children}</main>
       </div>
     </div>
   );

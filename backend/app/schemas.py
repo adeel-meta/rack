@@ -1,4 +1,4 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -63,6 +63,11 @@ class StationZoneUpdate(BaseModel):
     restoration_description: Optional[str] = None
 
 
+class FacePhoto(BaseModel):
+    pose: Literal["front", "left", "right"]
+    image: str = Field(max_length=8_000_100)
+
+
 class MemberCreate(BaseModel):
     member_id: Optional[str] = None
     full_name: str
@@ -74,10 +79,11 @@ class MemberCreate(BaseModel):
     term_expiration_date: str = "2027-01-01"
     is_checked_in: bool = True
     avatar_base64: Optional[str] = None
+    face_photos: Optional[List[FacePhoto]] = Field(default=None, min_length=3, max_length=3)
 
 
 class FaceEnrollmentRequest(BaseModel):
-    avatar_base64: str
+    face_photos: List[FacePhoto] = Field(min_length=3, max_length=3)
 
 
 class MemberOut(BaseModel):
@@ -102,6 +108,7 @@ class MemberOut(BaseModel):
     rank_delta: str
     avatar_url: Optional[str] = None
     face_enrollment_status: str = "UNENROLLED"
+    face_sample_count: int = 0
 
     model_config = {"from_attributes": True}
 

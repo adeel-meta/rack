@@ -13,9 +13,12 @@ from app.config import settings
 from app.cv.attribution import AttributionEngine
 from app.cv.calibration import calibration_status
 from app.cv.detector import AllRackDetector, Detection
-from app.cv.face_service import FaceIdentityService, enrolled_roster
+from app.cv.face_service import enrolled_roster
 from app.cv.state_machine import StationStateMachine
-from app.cv.tracker import MultiCameraTracker, TrackedObject, miss_limit_for_stride, track_buffer_frames
+from app.cv.tracker import TrackedObject
+from app.cv.byte_tracker import ByteTrackMultiCameraTracker
+from app.cv.track_identity import TrackIdentityService
+from app.cv.deferred_identity import DeferredIdentityResolver
 from app.cv.zones import evaluate_equipment_zones
 from app.db.models import Camera, ComplianceEvent, Member, Station, SystemPolicy, VideoInferenceJob
 from app.services.rule_engine import apply_rule_for_event
@@ -154,7 +157,7 @@ class OfflineVideoTestPipeline:
 
     def __init__(self, detector: Optional[AllRackDetector] = None):
         self.detector = detector or AllRackDetector()
-        self.face_service = FaceIdentityService()
+        self.face_service = TrackIdentityService()
 
     @staticmethod
     def list_sample_videos() -> List[Dict[str, Any]]:
@@ -251,7 +254,7 @@ class OfflineVideoTestPipeline:
 
             if trk.class_name == "Person" and trk.member_id and trk.member_id in members_by_id:
                 m_info = members_by_id[trk.member_id]
-                label = f"Person #{trk.track_id} {m_info['short_name']} ({m_info['member_number']}) [{trk.confidence:.2f}]"
+                label = f"{trk.member_id} {m_info['short_name']} | Verified | score {trk.match_score:.2f} | {trk.local_track_id}"
             else:
                 z_eval = evaluate_equipment_zones(trk.center, polygon_zones) if polygon_zones.get("calibrated") else None
                 z_tag = ("FLOOR" if z_eval["in_floor_drop"] else
@@ -262,6 +265,8 @@ class OfflineVideoTestPipeline:
                     else f"{trk.class_name} #{trk.track_id} [{trk.confidence:.2f}]"
                 )
             if trk.class_name == "Person":
+                if not trk.member_id:
+                    label = f"Person | {trk.verification_state.title()} | {trk.local_track_id}"
                 if trk.detection_source == "MOTION":
                     label = label.replace(f"[{trk.confidence:.2f}]", "[motion]")
                 if trk.coast_frames:
@@ -319,7 +324,7 @@ class OfflineVideoTestPipeline:
         video_path: str,
         camera_id: str = "CAM_01",
         station_id: Optional[str] = None,
-        sample_fps: float = 2.0,
+        sample_fps: float = 5.0,
         grace_override_sec: Optional[float] = None,
         progress_callback: Optional[Callable[[Dict[str, Any]], None]] = None,
         preview_id: Optional[str] = None,
@@ -343,7 +348,7 @@ class OfflineVideoTestPipeline:
             raise RuntimeError("Primary YOLO model is unavailable; cannot test this video")
 
         station = (
-            db.query(Station).filter(Station.id == station_id).first()
+            db.query(Station).filter(Station.id == station_id, Station.camera_id == camera_id).first()
             if station_id
             else db.query(Station).filter(Station.camera_id == camera_id).first()
         )
@@ -402,11 +407,13 @@ class OfflineVideoTestPipeline:
         # The requested sampling rate controls model inference as well as rules.
         # Running the model every third frame made CPU jobs many times slower than
         # the source video even when the user selected a 1 FPS analysis.
-        detect_stride = frame_stride_for_fps(native_fps, sample_fps)
-        tracker = MultiCameraTracker(
-            max_missed_frames=miss_limit_for_stride(detect_stride),
+        tracking_fps = min(native_fps, max(5.0, min(sample_fps, 10.0)))
+        detect_stride = frame_stride_for_fps(native_fps, tracking_fps)
+        tracker = ByteTrackMultiCameraTracker(
+            tracking_fps=tracking_fps,
             max_age_sec=settings.person_track_buffer_sec,
         )
+        deferred_identity = DeferredIdentityResolver(tracker.run_id)
         output_fps = float(native_fps)
 
         job_id = uuid.uuid4().hex[:8].upper()
@@ -448,11 +455,16 @@ class OfflineVideoTestPipeline:
         def apply_detection(detections, meta) -> None:
             nonlocal latest_banner, event_snapshot_path, last_state, last_transition_occurred
             nonlocal last_tracks, sampled_count, applied_detection
+            nonlocal roster, templates, members_by_id
 
             applied_detection = True
             rule_timestamp_sec = meta["timestamp_sec"]
             rule_frame_idx = meta["frame_index"]
             rule_frame_bgr = meta["frame_bgr"]
+            # Refresh database state on every sampled frame, not once per video.
+            # populate_existing in enrolled_roster bypasses stale ORM identities.
+            roster, templates = enrolled_roster(db)
+            members_by_id = {m["id"]: m for m in roster}
             for d in detections:
                 class_counts[d.class_name] = class_counts.get(d.class_name, 0) + 1
                 class_conf_sums[d.class_name] = class_conf_sums.get(d.class_name, 0.0) + d.confidence
@@ -462,10 +474,17 @@ class OfflineVideoTestPipeline:
                 detections=detections,
                 checked_in_roster=roster,
                 timestamp_sec=rule_timestamp_sec,
+                frame_size=meta["frame_size"],
             )
-            self.face_service.invalidate_unenrolled(fresh_tracks, templates)
+            identity_tracks = list(tracker.active_tracks.get(camera_id, []))
+            identity_tracks += [t for t in (fsm.creator_track, fsm.last_interactor_track) if t is not None]
+            self.face_service.invalidate_unenrolled(identity_tracks, templates)
             if templates and rule_frame_bgr is not None:
-                self.face_service.identify_tracks(rule_frame_bgr, fresh_tracks, templates)
+                self.face_service.identify_tracks(rule_frame_bgr, fresh_tracks, templates, rule_timestamp_sec)
+            deferred_identity.resolve(fresh_tracks, members_by_id, rule_timestamp_sec)
+            retired = tracker.drain_retired(camera_id)
+            self.face_service.finalize_tracks(retired, templates)
+            deferred_identity.resolve(retired, members_by_id, rule_timestamp_sec)
             tracks = tracker.visible(camera_id)
             last_tracks = tracks
 
@@ -540,6 +559,9 @@ class OfflineVideoTestPipeline:
                     },
                 )
                 db.add(db_event)
+                deferred_identity.register(db_event, transition)
+                actors = [t for t in (transition.creator_track, transition.restorer_track) if t is not None]
+                deferred_identity.resolve(actors, members_by_id, rule_timestamp_sec)
                 generated_events.append(
                     {
                         "id": evt_id,
@@ -567,9 +589,18 @@ class OfflineVideoTestPipeline:
                     "active_tracks": [
                         {
                             "track_id": t.track_id,
+                            "local_track_id": t.local_track_id,
+                            "identity_epoch": t.identity_epoch,
+                            "face_sample_count": t.face_sample_count,
+                            "face_batch_done": t.face_batch_done,
+                            "identity_reason": t.face_feedback,
                             "class_name": t.class_name,
                             "confidence": round(t.confidence, 3),
                             "member_id": t.member_id,
+                            "verification_state": t.verification_state,
+                            "identity_source": t.identity_source,
+                            "match_score": round(t.match_score, 4),
+                            "second_best_score": round(t.second_best_score, 4),
                             "bbox": [round(c, 3) for c in t.bbox_xyxy],
                             "detection_source": t.detection_source,
                             "predicted": bool(t.coast_frames),
@@ -596,7 +627,7 @@ class OfflineVideoTestPipeline:
                     last_source_timestamp_sec = max(last_source_timestamp_sec, capture_timestamp_sec)
                 else:
                     last_source_timestamp_sec = max(last_source_timestamp_sec, frame_idx / max(1.0, native_fps))
-                timestamp_sec = round(last_source_timestamp_sec, 2)
+                timestamp_sec = last_source_timestamp_sec
                 tracker.advance_frame(camera_id, frame_bgr, timestamp_sec)
                 applied_detection = False
                 if frame_idx % detect_stride == 0:
@@ -610,6 +641,7 @@ class OfflineVideoTestPipeline:
                     apply_detection(detections, {
                         "timestamp_sec": timestamp_sec,
                         "frame_index": frame_idx,
+                        "frame_size": frame_bgr.shape[1::-1],
                         "frame_bgr": frame_bgr.copy() if templates else None,
                     })
                     prev_rgb = frame_rgb
@@ -733,6 +765,17 @@ class OfflineVideoTestPipeline:
                 preview_path.unlink(missing_ok=True)
             raise VideoRunCancelled("A newer video was uploaded")
 
+        final_tracks = tracker.active_tracks.get(camera_id, []) + tracker.drain_retired(camera_id)
+        self.face_service.finalize_tracks(final_tracks, templates)
+        deferred_identity.resolve(final_tracks, members_by_id, last_source_timestamp_sec)
+        deferred_identity.finish()
+        for item in generated_events:
+            event = db.get(ComplianceEvent, item["id"])
+            item.update(attributed_member_id=event.attributed_member_id,
+                        attributed_member_name=event.attributed_member_name,
+                        attributed_member_number=event.attributed_member_number,
+                        local_track_id=event.event_metadata.get("local_track_id"),
+                        identification_status=event.event_metadata.get("identification_status", "UNKNOWN"))
         if station and polygon_zones.get("calibrated"):
             station.current_state = fsm.state
         cam_row = db.query(Camera).filter(Camera.id == camera_id).first()
@@ -782,6 +825,9 @@ class OfflineVideoTestPipeline:
                 "sampled_frames": sampled_count,
                 "inference_stride": detect_stride,
                 "requested_inference_fps": sample_fps,
+                "tracking_fps": tracking_fps,
+                "tracking_engine": "ByteTrack",
+                "tracking_run_id": tracker.run_id,
                 "processing_time_sec": elapsed_sec,
             },
             "annotated_video_url": f"/media/clips/{final_mp4_name}",
