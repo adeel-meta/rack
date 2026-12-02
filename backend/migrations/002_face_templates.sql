@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS face_templates (
+    member_id VARCHAR(32) PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+    embedding JSON NOT NULL,
+    model_id VARCHAR(64) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'ENROLLED',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
