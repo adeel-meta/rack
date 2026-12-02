@@ -5,6 +5,7 @@ outputs/
 training_pack/
 training_pack.zip
 backend/.env
+backend/*.log
 console/data/
 console/runtime/bun.exe
 __pycache__/
