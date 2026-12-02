@@ -10,7 +10,6 @@ services:
     depends_on:
       - backend
     restart: unless-stopped
-
   backend:
     build:
       context: .
@@ -28,20 +27,41 @@ services:
     env_file:
       - ./backend/.env
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
-
   postgres:
     image: postgres:18
     container_name: allrack-postgres-1
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - allrack_allrack_pgdata:/var/lib/postgresql/data
+      - allrack_allrack_pgdata:/var/lib/postgresql
     env_file:
       - ./backend/.env
     restart: unless-stopped
-
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U allrack -d allrack_mvp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  caddy:
+    image: caddy:2-alpine
+    container_name: allrack-caddy-1
+    ports:
+      - "0.0.0.0:18082:18082"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - allrack_caddy_data:/data
+      - allrack_caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+    restart: unless-stopped
 volumes:
   allrack_allrack_pgdata:
     name: allrack_allrack_pgdata
+  allrack_caddy_data:
+    name: allrack_caddy_data
+  allrack_caddy_config:
+    name: allrack_caddy_config
