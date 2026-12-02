@@ -14,3 +14,7 @@ __pycache__/
 *.onnx
 *.pt
 !models/**
+!console/dist/assets/
+!console/dist/assets/cam04cctv-v1.part-*.onnx
+!console/dist/assets/yolov8n.part-*.onnx
+!console/dist/assets/yolo26n-reid-*.onnx
