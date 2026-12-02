@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALL Rack — Operator Console</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="login" class="login-wrap hidden">
+  <div class="login-card">
+    <div class="login-logo"><span class="dot"></span>RACK</div>
+    <div class="login-sub">Operator Console — sign in to continue.</div>
+    <form id="loginForm">
+      <div class="field"><label for="loginEmail">Email</label><input id="loginEmail" type="email" placeholder="admin@apexfitness.com" autocomplete="username" required></div>
+      <div class="field"><label for="loginPw">Password</label><input id="loginPw" type="password" placeholder="••••••••••" autocomplete="current-password" required></div>
+      <div class="login-error" id="loginError"></div>
+      <button class="btn btn-primary" type="submit">Sign In to Operator Console</button>
+    </form>
+    <div class="login-foot">PROTECTED BY ALL RACK EDGE VERIFICATION • v1.4.2 MVP</div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="brand"><span class="dot"></span>RACK</div>
+    <nav class="nav">
+      <button data-page="dashboard" onclick="location.hash='#/dashboard'"><span class="ic">▦</span>Dashboard</button>
+      <button data-page="history" onclick="location.hash='#/history'"><span class="ic">◷</span>History</button>
+      <button data-page="events" onclick="location.hash='#/events'"><span class="ic">▤</span>Events</button>
+      <button data-page="members" onclick="location.hash='#/members'"><span class="ic">＋</span>Add Member</button>
+      <button data-page="settings" onclick="location.hash='#/settings'"><span class="ic">⚙</span>Settings</button>
+      <button data-page="roi" onclick="location.hash='#/roi'"><span class="ic">◈</span>ROI</button>
+      <button data-page="evaluation" onclick="location.hash='#/evaluation'"><span class="ic">▶</span>Evaluation</button>
+      <button data-page="led" onclick="location.hash='#/led'"><span class="ic">▣</span>LED Display</button>
+      <div class="sep"></div>
+      <button data-page="integrations" onclick="toast('Integrations — coming soon (dark theme nav item)')"><span class="ic">⛓</span>Integrations</button>
+    </nav>
+    <div class="side-foot">ALL RACK EDGE VERIFICATION<br>v1.4.2 MVP • CAM 04 live<br><span id="sideModel">cam04cctv-v1 • mAP50 0.982</span></div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="live"><span class="dot"></span>RACK</div>
+      <span class="small">CAM 04 • Dumbbell Rack</span>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost btn-sm" id="themeBtn">☾ Dark</button>
+      <button class="btn btn-primary btn-sm" id="addMemberBtn" style="width:auto">+ Add Member</button>
+      <button class="btn btn-ghost btn-sm" id="logoutBtn">Admin</button>
+      <div class="avatar">A</div>
+    </div>
+
+    <div class="content">
+      <!-- ===== Dashboard ===== -->
+      <section id="page-dashboard" class="page">
+        <div class="page-title">Yesterday's Compliance Report</div>
+        <div class="page-sub">Daily summary across all equipment zones. <span class="badge sample">SAMPLE</span> = Figma design numbers (no full-day real data yet).</div>
+        <div class="grid kpi" id="dashKpis"></div>
+        <div class="grid two mt">
+          <div class="card"><h3>Equipment Zones</h3><div id="dashZones"></div></div>
+          <div class="card"><h3>Live — Real CAM 04 Analysis <span class="badge real">REAL</span></h3><div id="dashReal"></div></div>
+        </div>
+        <div class="card mt"><h3>Audit Ledger <span class="badge sample">SAMPLE</span></h3>
+          <div style="overflow-x:auto"><table><thead><tr><th>Event</th><th>Member</th><th>Zone</th><th>Time</th><th>Status</th><th>Points</th></tr></thead><tbody id="dashLedger"></tbody></table></div>
+          <div class="pager"><span id="dashPage"></span><button class="btn btn-ghost btn-sm">‹ Prev</button><button class="btn btn-ghost btn-sm">Next ›</button></div>
+        </div>
+      </section>
+
+      <!-- ===== History ===== -->
+      <section id="page-history" class="page hidden">
+        <div class="page-title">Compliance History</div>
+        <div class="page-sub">Weekly overview and daily logs. <span class="badge sample">SAMPLE</span> = Figma design numbers.</div>
+        <div class="grid kpi" id="histKpis"></div>
+        <div class="grid two mt">
+          <div class="card"><h3>Daily Activity Trend — Oct 18–24</h3><div id="histTrend"></div></div>
+          <div class="card"><h3>Detail — Oct 24</h3><div id="histDetail"></div></div>
+        </div>
+        <div class="card mt"><h3>Daily Logs <span class="badge sample">SAMPLE</span></h3>
+          <div style="overflow-x:auto"><table><thead><tr><th>Date</th><th>Events</th><th>Restorations</th><th>Non-Compliance</th><th>Inconclusive</th><th>Rate</th></tr></thead><tbody id="histLogs"></tbody></table></div>
+        </div>
+        <div class="card mt"><h3>Real — Rack Scan (all CAM 04 videos) <span class="badge real">REAL</span></h3>
+          <div style="overflow-x:auto"><table><thead><tr><th>Video</th><th>Duration</th><th>Rack range</th><th>Rack changes</th></tr></thead><tbody id="histReal"></tbody></table></div>
+          <div class="hint">1 frame every 30s, cam04cctv-v1 dumbbell count inside the rack polygons. Changes = take/return activity (some are detection flicker).</div>
+        </div>
+      </section>
+
+      <!-- ===== Events ===== -->
+      <section id="page-events" class="page hidden">
+        <div class="page-title">Events &amp; Evidence</div>
+        <div class="page-sub">Take / return events with evidence. Real data from the CAM 04 segment analysis.</div>
+        <div class="filters">
+          <select id="evStatus"><option value="">All statuses</option><option value="TAKE">TAKE</option><option value="RETURN">RETURN</option></select>
+          <select><option>All zones</option><option>Dumbbell Rack</option></select>
+          <select><option>All dates</option><option>3 Nov 2026</option></select>
+        </div>
+        <div id="evSummary" class="mb"></div>
+        <div class="events-layout">
+          <div class="card"><h3>Events</h3>
+            <div style="overflow-x:auto"><table><thead><tr><th>Time</th><th>Type</th><th>Rack</th><th>Track</th><th>Carrying</th></tr></thead><tbody id="evRows"></tbody></table></div>
+          </div>
+          <div class="card detail-card" id="evDetail"><div class="hint">Select an event to see evidence.</div></div>
+        </div>
+      </section>
+
+      <!-- ===== Add Member ===== -->
+      <section id="page-members" class="page hidden">
+        <div class="page-title">Add Gym Member</div>
+        <div class="page-sub">Register a member for scoring and the leaderboard.</div>
+        <div class="grid two">
+          <div class="card"><h3>New member</h3>
+            <form id="memberForm">
+              <div class="field"><label>Photo</label><input type="file" accept="image/*"></div>
+              <div class="field"><label>Member ID</label><input value="MEM-8492" disabled></div>
+              <div class="field"><label>Full name</label><input id="mName" placeholder="Jordan Miller" required></div>
+              <div class="field"><label>Tier</label><select id="mTier"><option>Annual Pro Tier</option><option>Monthly</option><option>Day Pass</option></select></div>
+              <div class="field"><label>Price</label><input id="mPrice" placeholder="$799/yr"></div>
+              <div class="field"><label>Status</label><select id="mStatus"><option>Active</option><option>Suspended</option></select></div>
+              <button class="btn btn-primary" type="submit">Add Member</button>
+            </form>
+          </div>
+          <div class="card"><h3>Members <span class="badge sample">SAMPLE</span></h3>
+            <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Name</th><th>Tier</th><th>Price</th><th>Status</th></tr></thead><tbody id="memberList"></tbody></table></div>
+            <h3 class="mt">Real — Track scores (CAM 04 segment) <span class="badge real">REAL</span></h3>
+            <div style="overflow-x:auto"><table><thead><tr><th>Track</th><th>Points</th></tr></thead><tbody id="memberReal"></tbody></table></div>
+            <div class="hint">Track IDs are BoT-SORT IDs, not member names — member check-in links them.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Settings ===== -->
+      <section id="page-settings" class="page hidden">
+        <div class="page-title">Settings</div>
+        <div class="page-sub">Scoring rules, grace timer and notifications.</div>
+        <div class="note" id="setNote"></div>
+        <form id="settingsForm">
+          <div class="card"><h3>Scoring &amp; Timers</h3>
+            <div class="form-grid">
+              <div class="field"><label>Grace Timer (seconds) — re-rack within this or −1</label><input id="setGrace" type="number" min="30" max="600" value="300"></div>
+              <div class="field"><label>Borrow Window (seconds)</label><input id="setBorrow" type="number" min="60" max="1800" value="300"></div>
+              <div class="field"><label>Scoring Mode</label><select id="setMode"><option>Incentive-Only</option><option>Standard</option><option>Strict</option></select></div>
+              <div class="field"><label>Points</label><div class="hint" id="setPoints" style="padding-top:10px">+1 return / −1 missing</div></div>
+            </div>
+            <h3 class="mt">Stations</h3>
+            <div class="seg" id="stationSeg"><button type="button" class="active">Station A</button><button type="button">Station B</button><button type="button">Station C</button></div>
+            <h3 class="mt">Daily Digest</h3>
+            <div class="form-grid">
+              <div class="field"><label>Time</label><input id="setDigestTime" type="time" value="06:00"></div>
+              <div class="field"><label>Email</label><input id="setDigestEmail" type="email" value="ops@apexfitness.com"></div>
+            </div>
+            <button class="btn btn-primary mt" type="submit" style="width:auto">Save Settings</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- ===== ROI ===== -->
+      <section id="page-roi" class="page hidden">
+        <div class="page-title">ROI</div>
+        <div class="page-sub">Time saved by automated re-rack detection. <span class="badge sample">SAMPLE</span> = Figma design numbers.</div>
+        <div class="grid kpi" id="roiKpis"></div>
+        <div class="grid two mt">
+          <div class="card"><h3>Monthly Savings</h3><div id="roiMonthly"></div></div>
+          <div class="card"><h3>Station Split</h3><div id="roiSplit"></div><div class="hint mt" id="roiAssump"></div></div>
+        </div>
+      </section>
+
+      <!-- ===== Evaluation ===== -->
+      <section id="page-evaluation" class="page hidden">
+        <div class="page-title">Evaluation / Testing</div>
+        <div class="page-sub">Upload a video (or pick an existing CAM 04 video), run the scoring analysis, and inspect the real events. <span class="badge real">REAL</span> — this runs the live models.</div>
+        <div class="note green">Scoring rule: <b>+1</b> return to whoever re-racks, <b>−1</b> to the taker if not re-racked within grace. Per-slot analysis: the 32 rail slots are calibrated from a full-rack frame first, then each slot is tracked individually. Defaults: hold <b>10s</b> (flicker filter), slots <b>32</b>, grace <b>300s</b>, calibration frame <b>10s</b>. A VM restart interrupts a running job — progress is saved incrementally (per-frame rows), and you can re-run the same segment.</div>
+        <div class="eval-grid">
+          <div class="card"><h3>Run an evaluation</h3>
+            <form id="evalForm">
+              <div class="field"><label>Existing video</label><select id="evalSource"></select></div>
+              <div class="field"><label>…or upload a video (.mp4 / .mkv)</label><input id="evalFile" type="file" accept=".mp4,.mkv,.mov,.avi"></div>
+              <div class="form-grid">
+                <div class="field"><label>Start (min)</label><input id="evalStart" type="number" step="0.5" min="0" value="20"></div>
+                <div class="field"><label>End (min)</label><input id="evalEnd" type="number" step="0.5" min="0.5" value="26"></div>
+                <div class="field"><label>Hold (seconds)</label><input id="evalHold" type="number" step="1" min="0" value="10"></div>
+                <div class="field"><label>Slots (expected)</label><input id="evalRackFull" type="number" min="1" value="32"></div>
+                <div class="field"><label>Grace (seconds)</label><input id="evalGrace" type="number" step="10" min="0" value="300"></div>
+                <div class="field"><label>Calibration frame (s)</label><input id="evalCalib" type="number" step="1" min="0" value="10"></div>
+              </div>
+              <button class="btn btn-primary" id="evalRunBtn" type="submit">▶ Run Evaluation</button>
+            </form>
+            <h3 class="mt">Jobs <button class="btn btn-ghost btn-sm" id="refreshJobs" type="button">Refresh</button></h3>
+            <div id="jobList"></div>
+          </div>
+          <div>
+            <div class="card"><h3>Live progress</h3><div id="evalStatus"><div class="hint">No job selected — run one or click a job on the left.</div></div>
+              <div class="progress"><i id="evalProgress" style="width:0%"></i></div><div class="small" id="evalProgressText"></div>
+            </div>
+            <div id="evalResult" class="mt"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== LED ===== -->
+      <section id="page-led" class="page hidden">
+        <div class="led" id="ledWrap">
+          <h1>🏆 LEADERBOARD</h1>
+          <div class="sub">ALL RACK • Weekly standings <span class="badge sample">SAMPLE</span> — Figma design leaderboard</div>
+          <div id="ledRows"></div>
+          <h1 style="font-size:20px;margin-top:28px">Real — CAM 04 track scores</h1>
+          <div class="sub">BoT-SORT track IDs from the seg-18 analysis (unfixed run)</div>
+          <div id="ledReal"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden" style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 18px;border-radius:10px;font-weight:600;z-index:99;box-shadow:0 4px 16px rgba(0,0,0,.3)"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

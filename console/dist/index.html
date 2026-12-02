@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="light dark" />
+  <script>
+    (function () {
+      var k = "allrack-console-theme";
+      var t = localStorage.getItem(k);
+      if (t !== "light" && t !== "dark") t = "dark";
+      document.documentElement.dataset.theme = t;
+      document.documentElement.setAttribute("data-hatch-host-theme", t === "light" ? "light" : "dark");
+      document.documentElement.setAttribute("data-hatch-color-scheme", t === "light" ? "light" : "dark");
+    })();
+  </script>
+    <!-- Empty inline icon: stops the browser fetching /favicon.ico, which
+         lives outside the space's routes and fails auth. -->
+    <link rel="icon" href="data:," />
+    <title>ALL Rack Operator Console</title>
+    <link rel="stylesheet" href="./assets/light-theme.css?v=2" />
+    <link rel="stylesheet" href="./assets/led-layout.css?v=2" />
+    <script src="./assets/calibration-boot.js?v=1"></script>
+  <script src="./assets/native-ort-bridge.js?v=3"></script>
+    
+  <link rel="stylesheet" crossorigin href="./assets/index-1f0j2h8q.css"><script type="module" crossorigin src="./assets/index-dffmwpvy.js?v=14"></script>
+  <script src="./assets/theme-toggle.js?v=2" defer></script>
+  <script src="./assets/eval-infer-hints.js?v=1" defer></script>
+  <script src="./assets/evaluation-enhance.js?v=27" defer></script>
+  <script src="./assets/calibration-ui.js?v=2" defer></script>
+  <script src="./assets/events-evidence.js?v=2" defer></script>
+  <script src="./assets/events-evidence-wire.js?v=1" defer></script>
+  <script src="./assets/member-photos.js?v=1" defer></script>
+  <script src="./assets/lab-capture-fix.js?v=2" defer></script>
+  <script src="./assets/video-delete.js?v=3" defer></script></head>
+  <body>
+    <div
+      data-generated-space-root=""
+      data-generated-space-slug="all-rack-operator-console-2"
+    ></div>
+  </body>
+</html>

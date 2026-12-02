@@ -1,0 +1,17 @@
+# BoT-SORT + ReID tracker config for the ALL Rack identity pipeline.
+# Difference from the ultralytics default: ReID is ON, using the dedicated
+# YOLO26 ReID embedding model (auto-downloaded by ultralytics on first use).
+# Appearance matching re-links a person who re-appears after occlusion,
+# which motion-only ByteTrack could not do. Buffer 60 (~13 s at 4.7 fps).
+tracker_type: botsort
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.25
+track_buffer: 60
+match_thresh: 0.8
+fuse_score: true
+gmc_method: sparseOptFlow
+proximity_thresh: 0.5
+appearance_thresh: 0.8
+with_reid: true
+model: yolo26n-reid.onnx

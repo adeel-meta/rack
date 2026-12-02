@@ -1,0 +1,47 @@
+name: allrack
+services:
+  frontend:
+    build: ./console
+    container_name: allrack-frontend-1
+    environment:
+      CONSOLE_HOST: "0.0.0.0"
+    ports:
+      - "127.0.0.1:3001:8130"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: allrack-backend-1
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ./models:/app/models
+      - ./weights:/app/weights
+      - ./outputs:/app/outputs
+      - ./scripts:/app/scripts
+      - ./yolov8n.pt:/app/yolov8n.pt:ro
+      - ./identity:/app/identity:ro
+    env_file:
+      - ./backend/.env
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18
+    container_name: allrack-postgres-1
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - allrack_allrack_pgdata:/var/lib/postgresql/data
+    env_file:
+      - ./backend/.env
+    restart: unless-stopped
+
+volumes:
+  allrack_allrack_pgdata:
+    name: allrack_allrack_pgdata

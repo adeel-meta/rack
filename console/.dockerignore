@@ -1,0 +1,3 @@
+runtime/bun.exe
+__pycache__
+data/*.db

@@ -1,0 +1,10 @@
+{
+  "grace_seconds": 300,
+  "borrow_window_seconds": 300,
+  "scoring_mode": "Incentive-Only",
+  "points_return": 1,
+  "points_missing": -1,
+  "digest_time": "06:00",
+  "digest_email": "ops@apexfitness.com",
+  "figma_note": "Figma design showed grace 180s and +5 pts/restoration as sample labels. Live rule is +1/-1 with 300s grace."
+}

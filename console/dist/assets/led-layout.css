@@ -1,0 +1,102 @@
+/* LED Display — #1 full-width top band; #2–#10 in the row below */
+
+.led-board {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) !important;
+  grid-template-rows: auto auto !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+}
+
+.led-first {
+  grid-column: 1 / -1 !important;
+  grid-row: 1 !important;
+  display: grid !important;
+  grid-template-columns: 1fr auto !important;
+  grid-template-rows: auto auto auto auto !important;
+  column-gap: 28px !important;
+  row-gap: 6px !important;
+  padding: 22px 26px !important;
+}
+
+.led-first .micro {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+  margin: 0 !important;
+}
+
+.led-first .rank {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  margin: 0 !important;
+  justify-self: end !important;
+  align-self: start !important;
+}
+
+.led-first h3 {
+  grid-column: 1 / -1 !important;
+  grid-row: 2 !important;
+  margin: 4px 0 0 !important;
+  font-size: clamp(24px, 3.2vw, 32px) !important;
+}
+
+.led-first > p {
+  grid-column: 1 / -1 !important;
+  grid-row: 3 !important;
+  margin: 0 !important;
+}
+
+.led-first .pts-big {
+  grid-column: 2 !important;
+  grid-row: 2 / 4 !important;
+  margin: 0 !important;
+  align-self: center !important;
+  justify-self: end !important;
+  font-size: clamp(36px, 5vw, 48px) !important;
+  line-height: 1 !important;
+}
+
+.led-first .stats {
+  grid-column: 1 / -1 !important;
+  grid-row: 4 !important;
+  width: 100% !important;
+  margin-top: 10px !important;
+}
+
+/* #2 / #3 stack — left column, row 2 */
+.led-board > div:not(.led-first):not(.led-list) {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+  display: grid !important;
+  gap: 16px !important;
+  align-content: start !important;
+}
+
+/* #4–#10 list — right column, row 2 */
+.led-list {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+  align-self: stretch !important;
+}
+
+@media (max-width: 1020px) {
+  .led-board {
+    grid-template-columns: 1fr !important;
+  }
+
+  .led-board > div:not(.led-first):not(.led-list),
+  .led-list {
+    grid-column: 1 !important;
+  }
+
+  .led-first .pts-big {
+    grid-column: 1 / -1 !important;
+    grid-row: 4 !important;
+    justify-self: start !important;
+    margin-top: 4px !important;
+  }
+
+  .led-first .stats {
+    grid-row: 5 !important;
+  }
+}

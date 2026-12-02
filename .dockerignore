@@ -1,0 +1,11 @@
+.venv/
+runs/
+weights/
+training_pack/
+training_pack.zip
+.git/
+__pycache__/
+*.pyc
+outputs/
+console/data/
+console/runtime/bun.exe

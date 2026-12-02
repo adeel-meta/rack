@@ -1,0 +1,11 @@
+# ByteTrack config for the ALL Rack identity pipeline.
+# Longer buffer than the ultralytics default (30 -> 60 frames) so a person
+# briefly occluded by gym equipment keeps their ID instead of getting a
+# new one. At ~4.7 fps processing, 60 frames is ~13 s of occlusion cover.
+tracker_type: bytetrack
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.25
+track_buffer: 60
+match_thresh: 0.8
+fuse_score: true

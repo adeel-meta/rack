@@ -1,0 +1,5 @@
+#!/bin/bash
+# Kaggle CLI wrapper — user site-packages is disabled on this VM (ENABLE_USER_SITE=False),
+# so point PYTHONPATH at it explicitly. Uses ~/.kaggle/kaggle.json for auth.
+export PYTHONPATH=/home/hatch/.local/lib/python3.12/site-packages${PYTHONPATH:+:$PYTHONPATH}
+exec python3 -m kaggle "$@"

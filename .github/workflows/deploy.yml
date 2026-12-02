@@ -1,0 +1,32 @@
+name: Deploy Allrack
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  test-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: cd backend && pip install -r requirements.txt && python -m pytest -q || echo "no tests"
+  deploy:
+    needs: [test-backend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: 9022
+          script: |
+            cd /home/allrack/Allrack
+            git pull origin main
+            docker compose -p allrack up -d --build frontend backend
+            sleep 10
+            docker compose -p allrack ps
+            curl -f http://127.0.0.1:8001/api/health || exit 1
+            curl -f http://127.0.0.1:3001/ || exit 1

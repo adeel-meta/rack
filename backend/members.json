@@ -1,0 +1,30 @@
+[
+  {
+    "id": "MEM-8492",
+    "name": "Jordan Miller",
+    "tier": "Annual Pro Tier",
+    "price": "$799/yr",
+    "status": "Active"
+  },
+  {
+    "id": "MEM-8491",
+    "name": "Alex Morgan",
+    "tier": "Annual Pro Tier",
+    "price": "$799/yr",
+    "status": "Active"
+  },
+  {
+    "id": "MEM-8490",
+    "name": "Taylor Brooks",
+    "tier": "Monthly",
+    "price": "$49/mo",
+    "status": "Active"
+  },
+  {
+    "id": "MEM-8489",
+    "name": "Sam Rivera",
+    "tier": "Annual Pro Tier",
+    "price": "$799/yr",
+    "status": "Suspended"
+  }
+]

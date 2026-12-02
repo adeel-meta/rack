@@ -1,0 +1,15 @@
+.venv/
+runs/
+weights/
+outputs/
+training_pack/
+training_pack.zip
+backend/.env
+console/data/
+console/runtime/bun.exe
+__pycache__/
+*.pyc
+.Python
+*.onnx
+*.pt
+!models/**

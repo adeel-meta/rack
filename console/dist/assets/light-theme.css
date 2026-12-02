@@ -1,0 +1,388 @@
+/* ALL Rack Operator Console — explicit light / dark themes.
+   Dark is the default (matches shipped look). Light is opt-in via data-theme="light". */
+
+/* ── Force dark palette when not in light mode (OS preference ignored) ── */
+html:not([data-theme="light"]),
+html[data-theme="dark"] {
+  color-scheme: dark !important;
+  --buncss-light: !important;
+  --buncss-dark: initial !important;
+  --bg: #0a0f1f !important;
+  --surface: #131c33 !important;
+  --text: #e8edfb !important;
+  --dim: #93a3c4 !important;
+  --border: #263354 !important;
+  --accent: #5b83f5 !important;
+  --card: #131c33 !important;
+  --ink: #e8edfb !important;
+  --ink2: #c3cfe8 !important;
+  --muted: #93a3c4 !important;
+  --line: #263354 !important;
+  --line2: #33436e !important;
+  --blue: #5b83f5 !important;
+  --blue-dark: #8fadf8 !important;
+  --blue-soft: #1d2c52 !important;
+  --green-soft: #0d2f26 !important;
+  --green-dark: #3ecf9f !important;
+  --red-soft: #3d1a1c !important;
+  --red-dark: #ff8a8e !important;
+  --amber-soft: #3a2c07 !important;
+  --amber-dark: #ffc44d !important;
+  --gray-soft: #1d2a47 !important;
+  --shadow: 0 1px 2px #0006, 0 8px 24px -18px #0009 !important;
+  --side-bg: #0e1a38 !important;
+  --side-ink: #dbe4ff !important;
+  --led-bg: #0b1226 !important;
+}
+
+html:not([data-theme="light"]) .hatch-space-root[data-hatch-space-root],
+html[data-theme="dark"] .hatch-space-root[data-hatch-space-root] {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+}
+
+html:not([data-theme="light"]) .login-wrap,
+html[data-theme="dark"] .login-wrap {
+  background: radial-gradient(900px 500px at 15% -10%, #1d2c52 0%, transparent 60%),
+    radial-gradient(800px 500px at 110% 110%, #0d2f26 0%, transparent 55%), var(--bg) !important;
+}
+
+/* ── Light theme overrides ── */
+html[data-theme="light"] {
+  color-scheme: light !important;
+  --buncss-light: initial !important;
+  --buncss-dark: !important;
+  --bg: #edf0f7 !important;
+  --surface: #ffffff !important;
+  --text: #0e1a38 !important;
+  --dim: #68779a !important;
+  --border: #e2e7f2 !important;
+  --accent: #1e4fe0 !important;
+  --radius: 14px !important;
+  --card: #ffffff !important;
+  --ink: #0e1a38 !important;
+  --ink2: #33415e !important;
+  --muted: #68779a !important;
+  --line: #e2e7f2 !important;
+  --line2: #d3daea !important;
+  --blue: #1e4fe0 !important;
+  --blue-dark: #173fae !important;
+  --blue-soft: #e8eeff !important;
+  --green: #0da678 !important;
+  --green-dark: #07795a !important;
+  --green-soft: #e2f6ef !important;
+  --red: #e5484d !important;
+  --red-dark: #c62f35 !important;
+  --red-soft: #fdecec !important;
+  --amber: #f5a300 !important;
+  --amber-dark: #9a6a00 !important;
+  --amber-soft: #fff4d6 !important;
+  --teal: #0e9594 !important;
+  --gray-soft: #eef1f8 !important;
+  --shadow: 0 1px 2px #0e1a380d, 0 8px 24px -18px #0e1a3840 !important;
+  --side-bg: #ffffff !important;
+  --side-ink: #33415e !important;
+  --led-bg: #ffffff !important;
+}
+
+html[data-theme="light"] body {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .hatch-space-root[data-hatch-space-root] {
+  background: var(--bg) !important;
+  color: var(--text) !important;
+}
+
+html[data-theme="light"] .login-wrap {
+  background: radial-gradient(900px 500px at 15% -10%, #dbe5ff 0%, transparent 60%),
+    radial-gradient(800px 500px at 110% 110%, #d8f3e8 0%, transparent 55%), var(--bg) !important;
+}
+
+html[data-theme="light"] .topbar {
+  background: var(--card) !important;
+  border-bottom-color: var(--line) !important;
+}
+
+html[data-theme="light"] .card {
+  background: var(--card) !important;
+  border-color: var(--line) !important;
+}
+
+html[data-theme="light"] .btn.ghost {
+  background: var(--card) !important;
+  color: var(--ink2) !important;
+  border-color: var(--line2) !important;
+}
+
+html[data-theme="light"] .btn.ghost:hover {
+  background: var(--gray-soft) !important;
+}
+
+html[data-theme="light"] .search input,
+html[data-theme="light"] .filterbar select,
+html[data-theme="light"] .field input,
+html[data-theme="light"] .field select,
+html[data-theme="light"] .field textarea,
+html[data-theme="light"] .num-input input {
+  background: var(--card) !important;
+  color: var(--ink) !important;
+  border-color: var(--line2) !important;
+}
+
+html[data-theme="light"] button.lrow:hover {
+  background: var(--gray-soft) !important;
+}
+
+html[data-theme="light"] .lrow.sel {
+  background: var(--blue-soft) !important;
+}
+
+html[data-theme="light"] .rows-head {
+  color: var(--muted) !important;
+  border-color: var(--line) !important;
+}
+
+html[data-theme="light"] .lrow {
+  border-color: var(--line) !important;
+}
+
+html[data-theme="light"] .savebar {
+  background: var(--card) !important;
+  border-color: var(--line) !important;
+  color: var(--muted) !important;
+}
+
+/* Evidence still — dark frame reads better; soften border in light */
+html[data-theme="light"] .evidence {
+  background: #1a2238 !important;
+  border: 1px solid var(--line2) !important;
+}
+
+/* Run log: light surface, dark text */
+html[data-theme="light"] .logbox {
+  background: #f4f6fb !important;
+  color: #24324f !important;
+  border: 1px solid var(--line2) !important;
+}
+
+/* Live Lab stage: video area unchanged (black stage) */
+html[data-theme="light"] .live-stage,
+html[data-theme="light"] .player {
+  background: #000 !important;
+}
+
+/* Sidebar in light mode */
+html[data-theme="light"] .sidebar {
+  background: #ffffff !important;
+  color: var(--ink2) !important;
+  border-right: 1px solid var(--line) !important;
+}
+
+html[data-theme="light"] .brand b {
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .brand span,
+html[data-theme="light"] .nav-label,
+html[data-theme="light"] .side-user span {
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .nav-item {
+  color: var(--ink2) !important;
+}
+
+html[data-theme="light"] .nav-item:hover {
+  background: var(--gray-soft) !important;
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .side-foot {
+  border-top-color: var(--line) !important;
+}
+
+html[data-theme="light"] .side-user b {
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .signout {
+  background: var(--gray-soft) !important;
+  color: var(--ink2) !important;
+  border-color: var(--line2) !important;
+}
+
+html[data-theme="light"] .signout:hover {
+  background: var(--line) !important;
+  color: var(--ink) !important;
+}
+
+/* LED board in light mode — light surface, crisp cards, dark text */
+html[data-theme="light"] .led-board {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+html[data-theme="light"] .led-first {
+  border: 1px solid #f2d580 !important;
+}
+
+html[data-theme="light"] .led-card {
+  background: #f6f8fd !important;
+  border: 1px solid var(--line2) !important;
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .led-card h3 {
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .led-card p {
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .led-card .pts-big {
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .led-card .rank2 {
+  background: var(--blue-soft) !important;
+  color: var(--blue-dark) !important;
+}
+
+html[data-theme="light"] .led-list .lr {
+  background: #f6f8fd !important;
+  border: 1px solid var(--line) !important;
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] .led-list .rk {
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] .led-list .lr b {
+  color: var(--ink) !important;
+}
+
+html[data-theme="light"] :fullscreen,
+html[data-theme="light"] :-webkit-full-screen {
+  background: var(--bg) !important;
+  padding: 24px !important;
+}
+
+html[data-theme="light"] .toast {
+  background: var(--ink) !important;
+  color: var(--bg) !important;
+}
+
+html[data-theme="light"] .drop {
+  color: var(--ink2) !important;
+}
+
+html[data-theme="light"] .drop:hover,
+html[data-theme="light"] .drop.over {
+  background: var(--blue-soft) !important;
+  border-color: var(--blue) !important;
+}
+
+html[data-theme="light"] .nav-item.on {
+  background: var(--blue) !important;
+  color: #fff !important;
+}
+
+html[data-theme="light"] .progress {
+  background: var(--gray-soft) !important;
+}
+
+html[data-theme="light"] .progress i {
+  background: var(--blue) !important;
+}
+
+/* Inline-styled Evaluation panels */
+html[data-theme="light"] [style*="color:var(--muted)"],
+html[data-theme="light"] [style*="color: var(--muted)"] {
+  color: var(--muted) !important;
+}
+
+html[data-theme="light"] [style*="color:var(--ink2)"],
+html[data-theme="light"] [style*="color: var(--ink2)"] {
+  color: var(--ink2) !important;
+}
+
+/* Live Lab inference continues while navigating other console pages */
+.eval-page-persist {
+  display: contents;
+}
+
+.allrack-bg-infer {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 12000;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100vw - 24px));
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line2);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.allrack-bg-infer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green-dark);
+  flex-shrink: 0;
+  animation: allrack-bg-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes allrack-bg-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+.allrack-bg-infer-text {
+  flex: 1;
+  line-height: 1.35;
+}
+
+.allrack-bg-infer-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue-dark);
+  min-width: 2.5em;
+  text-align: right;
+}
+
+.allrack-bg-infer-btn {
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--blue-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.allrack-bg-infer-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue-dark);
+}
