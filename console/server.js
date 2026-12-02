@@ -9941,10 +9941,14 @@ function serveStatic(pathname) {
   return file;
 }
 var NATIVE_INFER_PORT = 8131;
-var NATIVE_INFER_URL = `http://127.0.0.1:${NATIVE_INFER_PORT}`;
+var BACKEND_NATIVE_INFER = process.env.BACKEND_INTERNAL_URL
+  ? `${process.env.BACKEND_INTERNAL_URL.replace(/\/$/, "")}/api/native-infer`
+  : null;
+var NATIVE_INFER_URL = BACKEND_NATIVE_INFER || `http://127.0.0.1:${NATIVE_INFER_PORT}`;
 var nativeProc = null;
 (async () => {
   const scriptPath = resolve(ROOT, "native_infer.py");
+  if (BACKEND_NATIVE_INFER) return;
   if (!(await Bun.file(scriptPath).exists())) return;
   const candidates = [
     resolve(ROOT, "..", ".venv", "bin", "python"),

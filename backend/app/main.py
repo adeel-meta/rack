@@ -5,10 +5,11 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import analytics, auth, cameras, dashboard, events, members, rules
+from app.api.routes import analytics, auth, cameras, dashboard, events, members, native_infer as native_infer_routes, rules
 from app.config import settings
 from app.db.database import Base, SessionLocal, engine
 from app.db.seed import seed_initial_data
+from app.services import native_infer
 
 
 @asynccontextmanager
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
         seed_initial_data(db)
     finally:
         db.close()
+    native_infer.preload_models()
     yield
 
 
@@ -51,6 +53,8 @@ app.include_router(events.router)
 app.include_router(members.router)
 app.include_router(rules.router)
 app.include_router(analytics.router)
+app.include_router(native_infer_routes.router)
+app.include_router(native_infer_routes.infer_router)
 
 
 @app.get("/api/health")

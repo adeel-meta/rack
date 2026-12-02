@@ -6,3 +6,4 @@ opencv-python-headless
 onnxruntime
 onnx
 ultralytics
+psycopg2-binary

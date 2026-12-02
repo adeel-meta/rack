@@ -5,6 +5,7 @@ services:
     container_name: allrack-frontend-1
     environment:
       CONSOLE_HOST: "0.0.0.0"
+      BACKEND_INTERNAL_URL: http://backend:8000
     ports:
       - "127.0.0.1:3001:8130"
     depends_on:
@@ -23,6 +24,7 @@ services:
       - ./outputs:/app/outputs
       - ./scripts:/app/scripts
       - ./yolov8n.pt:/app/yolov8n.pt:ro
+      - ./yolov8n.onnx:/app/yolov8n.onnx:ro
       - ./identity:/app/identity:ro
     env_file:
       - ./backend/.env
@@ -36,7 +38,7 @@ services:
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
-      - allrack_allrack_pgdata:/var/lib/postgresql
+      - allrack_allrack_pgdata:/var/lib/postgresql/data
     env_file:
       - ./backend/.env
     restart: unless-stopped

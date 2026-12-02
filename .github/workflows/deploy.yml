@@ -23,10 +23,11 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           port: 9022
           script: |
-            cd /home/allrack/Allrack
+            cd /home/allrack/rack/all-rack
             git pull origin main
-            docker compose -p allrack up -d --build frontend backend
-            sleep 10
+            docker compose -p allrack up -d --build
+            sleep 15
             docker compose -p allrack ps
-            curl -f http://127.0.0.1:8001/api/health || exit 1
-            curl -f http://127.0.0.1:3001/ || exit 1
+            curl -sf http://127.0.0.1:8001/api/health || exit 1
+            curl -sf http://127.0.0.1:8001/api/native-infer/health || exit 1
+            curl -sf -o /dev/null http://127.0.0.1:3001/ || exit 1

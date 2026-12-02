@@ -1448,6 +1448,14 @@
       captureVideo: cap
         ? { t: cap.currentTime, paused: cap.paused, readyState: cap.readyState }
         : null,
+      // v28 diagnostics for the startup hold + render-loop health.
+      overlayEventsActive: overlayEventsActive(),
+      overlayEventSeenMsAgo: overlayEventSeen ? Math.round(performance.now() - overlayEventSeen) : null,
+      userPaused: userPaused,
+      runAgeSec: runStartMs ? Math.round((performance.now() - runStartMs) / 100) / 10 : null,
+      tickCount: tickCount,
+      lastTickMsAgo: lastTickMs ? Math.round(performance.now() - lastTickMs) : null,
+      paintErrors: paintErrors,
     };
   };
 
@@ -1531,6 +1539,10 @@
 
   let uiTick = 0;
   let lastOverlayPaintMs = 0;
+  // v28: render-loop health counters (exposed via __allrackSmoothDebug).
+  let tickCount = 0;
+  let lastTickMs = 0;
+  let paintErrors = 0;
 
   function drawCompositedOverlay(ctx, w, h, mediaTime, idx) {
     if (idx < 0) return;
@@ -1551,27 +1563,45 @@
       crossfadePrevBitmap && now - crossfadeStartMs < OVERLAY_CROSSFADE_MS
         ? (now - crossfadeStartMs) / OVERLAY_CROSSFADE_MS
         : 1;
-    if (crossfadePrevBitmap && blend < 1) {
-      ctx.save();
-      ctx.globalAlpha = 1 - blend;
-      ctx.drawImage(crossfadePrevBitmap, 0, 0, w, h);
-      ctx.globalAlpha = blend;
-      if (activeOverlayBitmap) ctx.drawImage(activeOverlayBitmap, 0, 0, w, h);
-      ctx.restore();
-    } else if (activeOverlayBitmap) {
-      ctx.drawImage(activeOverlayBitmap, 0, 0, w, h);
-      if (blend >= 1 && crossfadePrevBitmap) {
-        try {
-          crossfadePrevBitmap.close();
-        } catch (_) {}
-        crossfadePrevBitmap = null;
+    // A bitmap may be closed by the decode path while still referenced here
+    // (crossfadePrevBitmap can alias activeOverlayBitmap). A closed bitmap
+    // makes drawImage throw, which used to kill the whole render loop and
+    // freeze the preview with a blank overlay — so draw defensively and
+    // never close a bitmap the active slot still points at.
+    try {
+      if (crossfadePrevBitmap && blend < 1) {
+        ctx.save();
+        ctx.globalAlpha = 1 - blend;
+        ctx.drawImage(crossfadePrevBitmap, 0, 0, w, h);
+        ctx.globalAlpha = blend;
+        if (activeOverlayBitmap) ctx.drawImage(activeOverlayBitmap, 0, 0, w, h);
+        ctx.restore();
+      } else if (activeOverlayBitmap) {
+        ctx.drawImage(activeOverlayBitmap, 0, 0, w, h);
+        if (blend >= 1 && crossfadePrevBitmap && crossfadePrevBitmap !== activeOverlayBitmap) {
+          try {
+            crossfadePrevBitmap.close();
+          } catch (_) {}
+          crossfadePrevBitmap = null;
+        } else if (blend >= 1 && crossfadePrevBitmap === activeOverlayBitmap) {
+          crossfadePrevBitmap = null;
+        }
       }
+    } catch (_) {
+      paintErrors++;
+      // The offending bitmap is unusable — drop both references so the next
+      // decoded overlay takes over instead of throwing every frame.
+      crossfadePrevBitmap = null;
+      activeOverlayBitmap = null;
+      activeOverlayIdx = -1;
     }
     void mediaTime;
   }
 
   function renderTick() {
     rafId = 0;
+    tickCount++;
+    lastTickMs = performance.now();
     const stage = document.querySelector(".live-stage");
     if (!stage || !smoothEnabled || !smoothVideo) {
       hideSmoothCanvas();
@@ -1681,27 +1711,33 @@
     // The browser composites the dedicated video element directly. The canvas
     // only paints detection marks, avoiding a full native-resolution video copy
     // on every display refresh while inference is competing for CPU.
-    if (smoothVideo.readyState >= 2 && smoothVideo.videoWidth > 0) {
-      const now = performance.now();
-      if (now - lastOverlayPaintMs >= 1000 / OVERLAY_RENDER_FPS) {
-        lastOverlayPaintMs = now;
-        const scale = Math.min(1, MAX_OVERLAY_WIDTH / smoothVideo.videoWidth);
-        const w = Math.max(1, Math.round(smoothVideo.videoWidth * scale));
-        const h = Math.max(1, Math.round(smoothVideo.videoHeight * scale));
-        if (canvas.width !== w) canvas.width = w;
-        if (canvas.height !== h) canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.clearRect(0, 0, w, h);
-          // Hold the most recently analysed boxes when playback is ahead of
-          // inference. They update once per model sample instead of flashing.
-          const idx = findOverlayIndexForTime(smoothVideo.currentTime);
-          if (idx >= 0) {
-            drawCompositedOverlay(ctx, w, h, smoothVideo.currentTime, idx);
+    // Guarded: a paint failure must never kill the render loop (it used to
+    // freeze the preview with a blank overlay).
+    try {
+      if (smoothVideo.readyState >= 2 && smoothVideo.videoWidth > 0) {
+        const now = performance.now();
+        if (now - lastOverlayPaintMs >= 1000 / OVERLAY_RENDER_FPS) {
+          lastOverlayPaintMs = now;
+          const scale = Math.min(1, MAX_OVERLAY_WIDTH / smoothVideo.videoWidth);
+          const w = Math.max(1, Math.round(smoothVideo.videoWidth * scale));
+          const h = Math.max(1, Math.round(smoothVideo.videoHeight * scale));
+          if (canvas.width !== w) canvas.width = w;
+          if (canvas.height !== h) canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.clearRect(0, 0, w, h);
+            // Hold the most recently analysed boxes when playback is ahead of
+            // inference. They update once per model sample instead of flashing.
+            const idx = findOverlayIndexForTime(smoothVideo.currentTime);
+            if (idx >= 0) {
+              drawCompositedOverlay(ctx, w, h, smoothVideo.currentTime, idx);
+            }
           }
+          if (pendingRunOverlayFrame) pendingRunOverlayFrame = false;
         }
-        if (pendingRunOverlayFrame) pendingRunOverlayFrame = false;
       }
+    } catch (_) {
+      paintErrors++;
     }
 
     if (!running) runPlaybackMode = "composited";
