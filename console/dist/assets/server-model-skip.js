@@ -3,7 +3,7 @@
  * native-ort-bridge attaches to server sessions via bundledByBytes + byteLength.
  */
 (function () {
-  const yolov8nParts = { "part-00": 8000000, "part-01": 4824164 };
+  const yolov8nParts = { "part-00": 8000000, "part-01": 4824166 };
   const camPartSize = 8000000;
   const camLastSize = 1712564;
 
