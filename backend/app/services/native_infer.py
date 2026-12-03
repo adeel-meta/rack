@@ -65,9 +65,6 @@ def model_sources() -> list[tuple[str, Path]]:
     )
     if reid:
         out.append(("yolo26n-reid", reid))
-    v3 = _first_existing(BASE_DIR / "weights" / "dumbbell-v3.onnx", BASE_DIR / "models" / "dumbbell-v3.onnx")
-    if v3:
-        out.append(("dumbbell-v3", v3))
     return out
 
 

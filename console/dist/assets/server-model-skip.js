@@ -13,7 +13,6 @@
     if (url.includes("cam04cctv-v1.part-10")) return camLastSize;
     if (url.includes("cam04cctv-v1.part-")) return camPartSize;
     if (url.includes("yolo26n-reid")) return 9873245;
-    if (url.includes("dumbbell-v3.onnx")) return 81721400;
     return null;
   }
 

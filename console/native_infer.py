@@ -100,16 +100,6 @@ def preload_bundled():
             print(f"[native-infer] preloaded {os.path.basename(files[0])} ({len(raw)//1024} KB) id={digest[:12]}", flush=True)
         except Exception as e:
             print(f"[native-infer] preload skip {pat}: {e}", file=sys.stderr, flush=True)
-    # dumbbell-v3 (carrying model) is identified by the browser as "len-<bytes>";
-    # preload it so first use skips the 80 MB upload through the proxy.
-    v3 = os.path.join(ASSETS_DIR, "dumbbell-v3.onnx")
-    if os.path.exists(v3):
-        try:
-            raw = open(v3, "rb").read()
-            load_or_get(raw, "len-" + str(len(raw)))
-            print(f"[native-infer] preloaded dumbbell-v3.onnx ({len(raw)//1024} KB)", flush=True)
-        except Exception as e:
-            print(f"[native-infer] preload skip dumbbell-v3: {e}", file=sys.stderr, flush=True)
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -1465,7 +1465,7 @@
   window.__allrackEvalDiag = async function () {
     const txt = document.body.textContent || "";
     const modelStatus = {};
-    for (const key of ["cam04cctv-v1", "yolov8n", "yolo26n-reid", "dumbbell-v3"]) {
+    for (const key of ["cam04cctv-v1", "yolov8n", "yolo26n-reid"]) {
       const i = txt.indexOf(key);
       modelStatus[key] = i >= 0 ? txt.slice(Math.max(0, i - 40), i + 140).replace(/\s+/g, " ") : "(not on page)";
     }

@@ -29,10 +29,8 @@ def native_has(id: str):
 
 @router.post("/create")
 async def native_create(request: Request, id: str | None = None):
-    if id:
-        cached = native_infer.session_has(id)
-        if cached:
-            return _create_response_from_cached(id)
+    if id and native_infer.session_has(id):
+        return _create_response_from_cached(id)
 
     try:
         body = await request.body()
@@ -41,10 +39,9 @@ async def native_create(request: Request, id: str | None = None):
             return _create_response_from_cached(id)
         raise HTTPException(status_code=400, detail="client disconnected before upload") from None
 
-    if not body and id and native_infer.session_has(id):
-        return _create_response_from_cached(id)
-
     if not body:
+        if id and native_infer.session_has(id):
+            return _create_response_from_cached(id)
         raise HTTPException(status_code=400, detail="empty model upload")
 
     try:
@@ -55,7 +52,9 @@ async def native_create(request: Request, id: str | None = None):
             return _create_response_from_cached(id)
         raise HTTPException(status_code=400, detail="client disconnected during upload") from None
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        if id and native_infer.session_has(id):
+            return _create_response_from_cached(id)
+        raise HTTPException(status_code=400, detail=f"model load failed: {exc}") from None
 
 
 @router.post("/run")

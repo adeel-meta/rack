@@ -4,8 +4,8 @@
  */
 (function () {
   let nativeHealthPromise = null;
-  const createFailures = new Map();
-  const MAX_CREATE_FAILS = 3;
+  const wasmOnly = new Set();
+  const createAttempted = new Set();
 
   function checkNativeHealth() {
     if (!nativeHealthPromise) {
@@ -27,6 +27,7 @@
   }
 
   async function resolveModelId(bytes, health) {
+    if (bytes.byteLength === 81721400) return null;
     if (health && health.bundledByBytes) {
       const id = health.bundledByBytes[bytes.byteLength];
       if (id) return id;
@@ -50,15 +51,15 @@
     return hasData && hasData.found ? hasData : null;
   }
 
-  async function fetchCreate(modelId, body) {
-    const fails = createFailures.get(modelId) || 0;
-    if (fails >= MAX_CREATE_FAILS) return null;
+  async function fetchCreateOnce(modelId, useBody) {
+    if (createAttempted.has(modelId)) return null;
+    createAttempted.add(modelId);
 
     const opts = {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
     };
-    if (body !== undefined) opts.body = body;
+    if (useBody) opts.body = useBody;
 
     try {
       const createResp = await fetch(
@@ -66,26 +67,30 @@
         opts
       );
       if (!createResp.ok) {
-        createFailures.set(modelId, fails + 1);
+        wasmOnly.add(modelId);
+        console.warn(
+          `[allrack-native] POST /create failed (${createResp.status}) for ${modelId}; using browser WASM`
+        );
         return null;
       }
       const meta = await createResp.json();
-      if (meta && meta.id) {
-        createFailures.delete(modelId);
-        return meta;
-      }
-    } catch (_) {
-      createFailures.set(modelId, fails + 1);
+      if (meta && meta.id) return meta;
+    } catch (err) {
+      wasmOnly.add(modelId);
+      console.warn(`[allrack-native] POST /create error for ${modelId}; using browser WASM`, err);
     }
+    wasmOnly.add(modelId);
     return null;
   }
 
-  function createNativeSession(ort, meta) {
-    const id = meta.id;
+  function createNativeSession(ort, meta, modelId) {
+    const id = meta.id || modelId;
     const inputNames = meta.inputNames || ["images"];
     const outputNames = meta.outputNames || ["output0"];
     const inputShapes = meta.inputShapes || [];
     const inputMetadata = inputShapes.map((shape) => ({ shape }));
+
+    console.info("[allrack] Native ONNX active:", id);
 
     return {
       inputNames,
@@ -139,31 +144,27 @@
             modelOrPath instanceof Uint8Array ? modelOrPath : new Uint8Array(modelOrPath);
           const modelId = await resolveModelId(bytes, health);
 
+          if (modelId && wasmOnly.has(modelId)) {
+            return origCreate(modelOrPath, options);
+          }
+
           if (modelId) {
-            const fails = createFailures.get(modelId) || 0;
-            if (fails < MAX_CREATE_FAILS) {
-              const hasData = await fetchHas(modelId);
-              if (hasData) {
-                return createNativeSession(ort, hasData);
-              }
-
-              const cachedOnly =
-                bytes.byteLength > 12 * 1024 * 1024 ||
-                modelId.startsWith("len-") ||
-                (health.bundledByBytes && health.bundledByBytes[bytes.byteLength]);
-
-              let meta = await fetchCreate(modelId, cachedOnly ? undefined : bytes);
-              if (!meta && cachedOnly) {
-                meta = await fetchCreate(modelId, undefined);
-              }
-              if (meta) return createNativeSession(ort, meta);
+            const hasData = await fetchHas(modelId);
+            if (hasData) {
+              return createNativeSession(ort, hasData, modelId);
             }
 
-            if (fails >= MAX_CREATE_FAILS) {
-              console.warn(
-                `[allrack-native] create failed ${MAX_CREATE_FAILS}x for ${modelId}; using browser WASM`
-              );
-            }
+            const emptyBodyOnly =
+              bytes.byteLength > 12 * 1024 * 1024 ||
+              modelId.startsWith("len-") ||
+              Boolean(health.bundledByBytes && health.bundledByBytes[bytes.byteLength]);
+
+            const meta = await fetchCreateOnce(
+              modelId,
+              emptyBodyOnly ? undefined : bytes
+            );
+            if (meta) return createNativeSession(ort, meta, modelId);
+            if (wasmOnly.has(modelId)) return origCreate(modelOrPath, options);
           } else if (bytes.byteLength > 12 * 1024 * 1024) {
             return origCreate(modelOrPath, options);
           }
