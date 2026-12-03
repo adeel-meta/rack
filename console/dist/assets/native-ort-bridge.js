@@ -4,6 +4,8 @@
  */
 (function () {
   let nativeHealthPromise = null;
+  const createFailures = new Map();
+  const MAX_CREATE_FAILS = 3;
 
   function checkNativeHealth() {
     if (!nativeHealthPromise) {
@@ -29,17 +31,51 @@
       const id = health.bundledByBytes[bytes.byteLength];
       if (id) return id;
     }
-    // Large models (dumbbell-v3) are identified by size and uploaded once
-    // to the native runtime instead of falling back to single-thread WASM.
     if (bytes.byteLength > 12 * 1024 * 1024) {
       return "len-" + bytes.byteLength;
     }
-    // Only hash small buffers on the main thread (ReID etc.)
     if (bytes.byteLength <= 12 * 1024 * 1024 && window.crypto && window.crypto.subtle) {
       const digest = await window.crypto.subtle.digest("SHA-256", bytes);
       return Array.from(new Uint8Array(digest))
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
+    }
+    return null;
+  }
+
+  async function fetchHas(modelId) {
+    const hasResp = await fetch(`/api/native-infer/has?id=${encodeURIComponent(modelId)}`);
+    if (!hasResp.ok) return null;
+    const hasData = await hasResp.json();
+    return hasData && hasData.found ? hasData : null;
+  }
+
+  async function fetchCreate(modelId, body) {
+    const fails = createFailures.get(modelId) || 0;
+    if (fails >= MAX_CREATE_FAILS) return null;
+
+    const opts = {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+    };
+    if (body !== undefined) opts.body = body;
+
+    try {
+      const createResp = await fetch(
+        `/api/native-infer/create?id=${encodeURIComponent(modelId)}`,
+        opts
+      );
+      if (!createResp.ok) {
+        createFailures.set(modelId, fails + 1);
+        return null;
+      }
+      const meta = await createResp.json();
+      if (meta && meta.id) {
+        createFailures.delete(modelId);
+        return meta;
+      }
+    } catch (_) {
+      createFailures.set(modelId, fails + 1);
     }
     return null;
   }
@@ -104,27 +140,31 @@
           const modelId = await resolveModelId(bytes, health);
 
           if (modelId) {
-            const hasResp = await fetch(`/api/native-infer/has?id=${encodeURIComponent(modelId)}`);
-            if (hasResp.ok) {
-              const hasData = await hasResp.json();
-              if (hasData && hasData.found) {
+            const fails = createFailures.get(modelId) || 0;
+            if (fails < MAX_CREATE_FAILS) {
+              const hasData = await fetchHas(modelId);
+              if (hasData) {
                 return createNativeSession(ort, hasData);
               }
-            }
-            const createResp = await fetch(
-              `/api/native-infer/create?id=${encodeURIComponent(modelId)}`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/octet-stream" },
-                body: bytes,
+
+              const cachedOnly =
+                bytes.byteLength > 12 * 1024 * 1024 ||
+                modelId.startsWith("len-") ||
+                (health.bundledByBytes && health.bundledByBytes[bytes.byteLength]);
+
+              let meta = await fetchCreate(modelId, cachedOnly ? undefined : bytes);
+              if (!meta && cachedOnly) {
+                meta = await fetchCreate(modelId, undefined);
               }
-            );
-            if (createResp.ok) {
-              const meta = await createResp.json();
-              if (meta && meta.id) return createNativeSession(ort, meta);
+              if (meta) return createNativeSession(ort, meta);
+            }
+
+            if (fails >= MAX_CREATE_FAILS) {
+              console.warn(
+                `[allrack-native] create failed ${MAX_CREATE_FAILS}x for ${modelId}; using browser WASM`
+              );
             }
           } else if (bytes.byteLength > 12 * 1024 * 1024) {
-            // Large model: must already be preloaded; never upload/hash on main thread
             return origCreate(modelOrPath, options);
           }
         } catch (err) {

@@ -106,6 +106,14 @@ def load_or_get(model_bytes: bytes, model_id: str | None = None) -> tuple[str, d
     return digest, entry["meta"]
 
 
+def _register_len_alias(model_bytes: bytes, digest: str) -> None:
+    """Expose preloaded models under len-<byteLength> ids (browser native bridge)."""
+    alias = f"len-{len(model_bytes)}"
+    with sessions_lock:
+        if alias not in sessions:
+            sessions[alias] = sessions[digest]
+
+
 def preload_models() -> None:
     global bundled_by_bytes
     by_bytes: dict[int, str] = {}
@@ -118,11 +126,11 @@ def preload_models() -> None:
             else:
                 raw = path.read_bytes()
             digest, _meta = load_or_get(raw)
+            _register_len_alias(raw, digest)
             by_bytes[len(raw)] = digest
             if label == "yolov8n":
                 by_bytes[12824164] = digest
-            if label == "dumbbell-v3":
-                load_or_get(raw, "len-" + str(len(raw)))
+                by_bytes[12824166] = digest
             print(f"[native-infer] preloaded {label} from {path} ({len(raw) // 1024} KB)", flush=True)
         except Exception as exc:
             print(f"[native-infer] preload skip {label} ({path}): {exc}", flush=True)

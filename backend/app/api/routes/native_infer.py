@@ -44,9 +44,16 @@ async def native_create(request: Request, id: str | None = None):
     if not body and id and native_infer.session_has(id):
         return _create_response_from_cached(id)
 
+    if not body:
+        raise HTTPException(status_code=400, detail="empty model upload")
+
     try:
         digest, meta = await run_in_threadpool(native_infer.load_or_get, body, id)
         return {"id": digest, **meta}
+    except ClientDisconnect:
+        if id and native_infer.session_has(id):
+            return _create_response_from_cached(id)
+        raise HTTPException(status_code=400, detail="client disconnected during upload") from None
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
