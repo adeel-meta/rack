@@ -1,9 +1,17 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 from app.services import native_infer
 
 router = APIRouter(prefix="/api/native-infer", tags=["native-infer"])
+
+
+def _create_response_from_cached(model_id: str) -> dict:
+    found = native_infer.session_has(model_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="session not found")
+    return {k: v for k, v in found.items() if k != "found"}
 
 
 @router.get("/health")
@@ -21,7 +29,21 @@ def native_has(id: str):
 
 @router.post("/create")
 async def native_create(request: Request, id: str | None = None):
-    body = await request.body()
+    if id:
+        cached = native_infer.session_has(id)
+        if cached:
+            return _create_response_from_cached(id)
+
+    try:
+        body = await request.body()
+    except ClientDisconnect:
+        if id and native_infer.session_has(id):
+            return _create_response_from_cached(id)
+        raise HTTPException(status_code=400, detail="client disconnected before upload") from None
+
+    if not body and id and native_infer.session_has(id):
+        return _create_response_from_cached(id)
+
     try:
         digest, meta = await run_in_threadpool(native_infer.load_or_get, body, id)
         return {"id": digest, **meta}
@@ -53,6 +75,21 @@ async def native_run(
 
 
 infer_router = APIRouter(prefix="/api", tags=["native-infer"])
+
+
+@infer_router.get("/calibration")
+def calibration_get():
+    return {}
+
+
+@infer_router.post("/calibration")
+async def calibration_post(request: Request):
+    if request.headers.get("content-length", "0") != "0":
+        try:
+            await request.body()
+        except ClientDisconnect:
+            pass
+    return {}
 
 
 @infer_router.post("/infer")
